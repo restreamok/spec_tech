@@ -1,0 +1,37 @@
+import os
+from typing import List
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Глобальная конфигурация приложения, загружаемая из .env."""
+    model_config = SettingsConfigDict(
+        env_file=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore"
+    )
+
+    # Метаданные приложения
+    PROJECT_NAME: str = "СпецТехАренда"
+    VERSION: str = "1.0.0"
+    API_V1_STR: str = "/api/v1"
+    
+    # CORS (разрешенные источники для фронтенда)
+    BACKEND_CORS_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000"
+    ]
+
+    # Параметры подключения к PostgreSQL
+    DB_HOST: str = "localhost"
+    DB_PORT: int = 5432
+    DB_USER: str = "postgres"
+    DB_PASSWORD: str = "postgres"
+    DB_NAME: str = "spetsteh_db"
+
+    # Асинхронный URL подключения к БД (SQLAlchemy asyncpg)
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/spetsteh_db"
+
+
+# Синглтон настроек для использования во всем приложении
+settings = Settings()
