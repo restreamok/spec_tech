@@ -4,7 +4,7 @@ import uvicorn
 
 from app.core.config import settings
 from app.api.v1.router import api_router
-from app.api.v1.endpoints.health import router as health_direct_router
+from app.api.v1.endpoints.health import router as health_router
 
 app = FastAPI(
     title=f"{settings.PROJECT_NAME} — Backend API",
@@ -27,11 +27,11 @@ app.add_middleware(
     allow_methods=["*"]
 )
 
-# Подключение API версии 1 (/api/v1/...)
-app.include_router(api_router, prefix=settings.API_V1_STR)
+# Подключение служебного эндпоинта проверки здоровья системы (/api/health)
+app.include_router(health_router, prefix="/api", tags=["Диагностика и мониторинг"])
 
-# Прямое подключение /api/health для полного соответствия спецификации Дня 4
-app.include_router(health_direct_router, prefix="/api", tags=["Диагностика и мониторинг"])
+# Подключение API версии 1 (/api/v1/...) для будущих модулей
+app.include_router(api_router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Системные"])

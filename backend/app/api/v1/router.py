@@ -1,7 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints.health import router as health_router
 
 api_router = APIRouter()
 
-# Подключение эндпоинта health-check
-api_router.include_router(health_router, tags=["Диагностика и мониторинг"])
+# Резервный сборный роутер для модулей версии 1 (auth, equipment, bookings - дни 5+)
