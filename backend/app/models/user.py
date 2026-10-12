@@ -8,16 +8,38 @@ from app.db.base import Base
 
 class UserRole(str, enum.Enum):
     """Роли пользователей в системе (RBAC)."""
-    CLIENT = "customer"      # Заказчик (клиент сервиса)
-    CUSTOMER = "customer"    # Алиас для обратной совместимости
-    MANAGER = "manager"      # Диспетчер / менеджер бронирований
-    ADMIN = "admin"          # Администратор системы
+    CUSTOMER = "CUSTOMER"    # Заказчик (арендатор техники)
+    MANAGER = "MANAGER"      # Диспетчер / менеджер бронирований
+    ADMIN = "ADMIN"          # Администратор системы
+
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            val_upper = value.upper()
+            if val_upper in ("CLIENT", "CUSTOMER"):
+                return cls.CUSTOMER
+            for member in cls:
+                if member.name == val_upper or member.value.upper() == val_upper:
+                    return member
+        return None
+
+
+UserRole.CLIENT = UserRole.CUSTOMER
 
 
 class CustomerType(str, enum.Enum):
     """Тип заказчика."""
-    INDIVIDUAL = "individual"        # Физическое лицо
-    LEGAL_ENTITY = "legal_entity"    # Юридическое лицо
+    INDIVIDUAL = "INDIVIDUAL"        # Физическое лицо
+    LEGAL_ENTITY = "LEGAL_ENTITY"    # Юридическое лицо
+
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            val_upper = value.upper()
+            for member in cls:
+                if member.name == val_upper or member.value.upper() == val_upper:
+                    return member
+        return None
 
 
 class User(Base):
@@ -44,7 +66,7 @@ class User(Base):
     )
     role: Mapped[UserRole] = mapped_column(
         Enum(UserRole, name="user_role", native_enum=True),
-        default=UserRole.CLIENT,
+        default=UserRole.CUSTOMER,
         nullable=False,
         comment="Роль пользователя в системе"
     )

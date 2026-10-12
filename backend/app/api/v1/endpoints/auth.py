@@ -52,7 +52,7 @@ async def register(
         customer_type=user_in.customer_type,
         company_name=user_in.company_name,
         unp=user_in.unp,
-        role=UserRole.CLIENT,
+        role=UserRole.CUSTOMER,
         is_active=True
     )
     db.add(user)

@@ -9,7 +9,7 @@ from app.core.config import settings
 # Асинхронный движок SQLAlchemy 2.0
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=True,
+    echo=False,
     future=True
 )
 
@@ -24,8 +24,6 @@ AsyncSessionLocal = async_sessionmaker(
 
 # Dependency для получения сессии в эндпоинтах FastAPI
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
+    """Генератор асинхронных сессий к базе данных."""
     async with AsyncSessionLocal() as session:
-        try:
-            yield session
-        finally:
-            await session.close()
+        yield session

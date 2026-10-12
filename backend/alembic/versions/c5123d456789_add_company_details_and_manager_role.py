@@ -35,12 +35,18 @@ def upgrade() -> None:
         existing_nullable=True
     )
     
-    # Добавление значения роли менеджера в enum СУБД PostgreSQL
-    try:
-        op.execute("ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'MANAGER'")
-        op.execute("ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'manager'")
-    except Exception:
-        pass
+    # Добавление значений ролей в enum СУБД PostgreSQL
+    for val in ['MANAGER', 'manager', 'CLIENT', 'client', 'customer', 'admin']:
+        try:
+            op.execute(f"ALTER TYPE user_role ADD VALUE IF NOT EXISTS '{val}'")
+        except Exception:
+            pass
+
+    for val in ['individual', 'legal_entity']:
+        try:
+            op.execute(f"ALTER TYPE customer_type ADD VALUE IF NOT EXISTS '{val}'")
+        except Exception:
+            pass
 
 
 def downgrade() -> None:
