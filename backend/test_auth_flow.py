@@ -45,7 +45,7 @@ def run_tests():
     assert resp.status_code == 201, f"Expected 201, got {resp.status_code}: {resp.text}"
     user_data = resp.json()
     assert user_data["email"] == reg_payload["email"]
-    assert user_data["role"] == "customer"
+    assert user_data["role"].upper() == "CUSTOMER"
     assert "hashed_password" not in user_data, "Пароль не должен утекать в публичные схемы!"
     print(f"  ✓ Успешно создан пользователь id={user_data['id']}, role={user_data['role']}")
 

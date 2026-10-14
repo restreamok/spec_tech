@@ -1,5 +1,7 @@
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 from app.core.config import settings
@@ -26,6 +28,11 @@ app.add_middleware(
     allow_headers=["*"],
     allow_methods=["*"]
 )
+
+# Настройка раздачи статических файлов (изображения спецтехники, документы)
+STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
+os.makedirs(os.path.join(STATIC_DIR, "uploads", "equipment"), exist_ok=True)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Подключение служебного эндпоинта проверки здоровья системы (/api/health)
 app.include_router(health_router, prefix="/api", tags=["Диагностика и мониторинг"])

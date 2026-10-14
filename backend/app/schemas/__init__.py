@@ -1,6 +1,14 @@
 from app.schemas.health import HealthCheckResponse
 from app.schemas.token import Token, TokenPayload, RefreshTokenRequest
 from app.schemas.user import UserBase, UserCreate, UserLogin, UserUpdate, UserResponse
+from app.schemas.category import CategoryBase, CategoryCreate, CategoryUpdate, CategoryResponse
+from app.schemas.equipment import (
+    EquipmentBase,
+    EquipmentCreate,
+    EquipmentUpdate,
+    EquipmentResponse,
+    EquipmentListResponse,
+)
 
 __all__ = [
     "HealthCheckResponse",
@@ -12,4 +20,14 @@ __all__ = [
     "UserLogin",
     "UserUpdate",
     "UserResponse",
+    "CategoryBase",
+    "CategoryCreate",
+    "CategoryUpdate",
+    "CategoryResponse",
+    "EquipmentBase",
+    "EquipmentCreate",
+    "EquipmentUpdate",
+    "EquipmentResponse",
+    "EquipmentListResponse",
 ]
+

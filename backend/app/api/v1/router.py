@@ -1,7 +1,11 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth
+from app.api.v1.endpoints import auth, categories, equipment
 
 api_router = APIRouter()
 
 # Подключение модуля аутентификации и профилей пользователей
 api_router.include_router(auth.router, prefix="/auth", tags=["Аутентификация и безопасность"])
+
+# Подключение каталога спецтехники и категорий
+api_router.include_router(categories.router, prefix="/categories", tags=["Категории спецтехники"])
+api_router.include_router(equipment.router, prefix="/equipment", tags=["Каталог спецтехники"])
