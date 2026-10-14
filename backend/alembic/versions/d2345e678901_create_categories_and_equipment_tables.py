@@ -60,7 +60,7 @@ def upgrade() -> None:
         sa.Column('price_per_hour', sa.Numeric(precision=10, scale=2), nullable=False, comment='Цена за час переработки, BYN'),
         sa.Column(
             'delivery_type',
-            sa.Enum('SELF_PROPELLED', 'LOWBOY_TRAILER', name='delivery_type', native_enum=True),
+            postgresql.ENUM('SELF_PROPELLED', 'LOWBOY_TRAILER', name='delivery_type', create_type=False),
             server_default='SELF_PROPELLED',
             nullable=False,
             comment='Тип доставки'
@@ -72,7 +72,7 @@ def upgrade() -> None:
         sa.Column('specifications', sa.JSON(), server_default='{}', nullable=False, comment='Технические характеристики'),
         sa.Column(
             'status',
-            sa.Enum('AVAILABLE', 'RENTED', 'MAINTENANCE', 'ARCHIVED', name='equipment_status', native_enum=True),
+            postgresql.ENUM('AVAILABLE', 'RENTED', 'MAINTENANCE', 'ARCHIVED', name='equipment_status', create_type=False),
             server_default='AVAILABLE',
             nullable=False,
             comment='Статус техники'
