@@ -32,6 +32,7 @@ app.add_middleware(
 # Настройка раздачи статических файлов (изображения спецтехники, документы)
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
 os.makedirs(os.path.join(STATIC_DIR, "uploads", "equipment"), exist_ok=True)
+os.makedirs(os.path.join(STATIC_DIR, "uploads", "documents"), exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Подключение служебного эндпоинта проверки здоровья системы (/api/health)
