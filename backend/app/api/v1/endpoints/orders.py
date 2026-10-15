@@ -107,6 +107,12 @@ async def calculate_cost(
                 detail=f"Спецтехника '{equipment.name}' снята с аренды (в архиве)"
             )
 
+        if equipment.status == EquipmentStatus.MAINTENANCE:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Спецтехника '{equipment.name}' находится на техническом обслуживании (ТО)"
+            )
+
         if item.without_operator and not equipment.allow_without_operator:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -172,13 +178,32 @@ async def check_availability(
             detail="Дата окончания аренды не может предшествовать дате начала"
         )
 
+    eq_res = await db.execute(select(Equipment).where(Equipment.id == equipment_id))
+    eq = eq_res.scalar_one_or_none()
+    if not eq or eq.status == EquipmentStatus.ARCHIVED:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Единица техники с id={equipment_id} не найдена в каталоге"
+        )
+
+    if eq.status == EquipmentStatus.MAINTENANCE:
+        return {
+            "available": False,
+            "equipment_id": equipment_id,
+            "start_date": start_date,
+            "end_date": end_date,
+            "conflict_order_id": None,
+            "reason": "Техника находится на техническом обслуживании (ТО)"
+        }
+
     conflict = await check_dates_overlap(db, equipment_id, start_date, end_date)
     return {
         "available": conflict is None,
         "equipment_id": equipment_id,
         "start_date": start_date,
         "end_date": end_date,
-        "conflict_order_id": conflict
+        "conflict_order_id": conflict,
+        "reason": f"Конфликт бронирования с заказом #{conflict}" if conflict else None
     }
 
 
@@ -215,6 +240,12 @@ async def create_order(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Единица техники '{equipment.name}' снята с аренды"
+            )
+
+        if equipment.status == EquipmentStatus.MAINTENANCE:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Единица техники '{equipment.name}' временно недоступна: находится на техническом обслуживании (ТО)"
             )
 
         # Проверка аренды без машиниста

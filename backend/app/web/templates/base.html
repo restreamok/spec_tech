@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}СпецТехАренда — Аренда строительной техники в Минске{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#fffbeb',
+                            100: '#fef3c7',
+                            500: '#f59e0b',
+                            600: '#d97706',
+                            700: '#b45309',
+                            900: '#78350f',
+                        },
+                        fleet: {
+                            bg: '#0f172a',
+                            card: '#1e293b',
+                            border: '#334155',
+                            accent: '#f59e0b'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="flex flex-col min-h-full text-slate-800 antialiased">
+
+    <!-- Верхняя панель навигации (Yandex Fleet / Enterprise стиль) -->
+    <header class="bg-slate-900 border-b border-slate-800 text-white sticky top-0 z-40 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Логотип и бренд -->
+                <div class="flex items-center space-x-3">
+                    <a href="/" class="flex items-center space-x-3 group">
+                        <div class="w-10 h-10 rounded-lg bg-amber-500 flex items-center justify-center text-slate-950 font-black text-xl shadow-lg shadow-amber-500/30 group-hover:bg-amber-400 transition">
+                            🚜
+                        </div>
+                        <div>
+                            <span class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                                СпецТех<span class="text-amber-400">Аренда</span>
+                                <span class="text-[10px] uppercase font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded">BYN / Минск</span>
+                            </span>
+                            <span class="text-xs text-slate-400 block -mt-1">Единая система бронирования парка техники</span>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Основная навигация -->
+                <nav class="hidden md:flex items-center space-x-1">
+                    <a href="/" class="px-3 py-2 rounded-md text-sm font-medium {% if active_page == 'catalog' %}bg-slate-800 text-amber-400{% else %}text-slate-300 hover:text-white hover:bg-slate-800/60{% endif %} transition">
+                        Витрина каталога
+                    </a>
+                    <a href="/cabinet" class="px-3 py-2 rounded-md text-sm font-medium {% if active_page == 'cabinet' %}bg-slate-800 text-amber-400{% else %}text-slate-300 hover:text-white hover:bg-slate-800/60{% endif %} transition">
+                        Личный кабинет
+                    </a>
+                    <a href="/admin" class="px-3 py-2 rounded-md text-sm font-medium flex items-center gap-1.5 {% if active_page == 'admin' %}bg-amber-500 text-slate-950 font-bold{% else %}text-amber-400 hover:bg-amber-500/10 border border-amber-500/30{% endif %} transition">
+                        <span>⚡ Диспетчерская Fleet</span>
+                    </a>
+                </nav>
+
+                <!-- Блок текущего пользователя и авторизации -->
+                <div class="flex items-center space-x-3">
+                    <div id="userBadge" class="hidden items-center space-x-2 text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-full">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span id="userName" class="font-medium text-slate-200 truncate max-w-[150px]">Пользователь</span>
+                        <span id="userRoleBadge" class="bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded text-[10px] font-bold">CLIENT</span>
+                        <button onclick="logout()" class="text-slate-400 hover:text-rose-400 ml-1" title="Выйти">✕</button>
+                    </div>
+
+                    <a id="loginBtn" href="/login" class="text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg transition">
+                        Войти / Роли
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основной контент страницы -->
+    <main class="flex-grow">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Подвал (Footer) с реквизитами колледжа и системы -->
+    <footer class="bg-slate-900 border-t border-slate-800 text-slate-400 text-xs py-6 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <p class="font-medium text-slate-300">«СпецТехАренда» — Автоматизированная система аренды строительной спецтехники</p>
+                <p class="text-slate-500 mt-0.5">УО «Минский колледж предпринимательства» • Технология разработки ПО (ТРПО) • 2026 г.</p>
+                <p class="text-slate-500">Студент: <span class="text-slate-400">Чижик Никита Русланович</span> (группа ПО-2409, шифр МКП.1240926-01 90 01)</p>
+            </div>
+            <div class="flex items-center space-x-4">
+                <span class="bg-slate-800 border border-slate-700 px-2.5 py-1 rounded text-slate-300">
+                    Банк: ЗАО «Альфа-Банк» (ALFABY2X)
+                </span>
+                <span class="bg-emerald-950 text-emerald-400 border border-emerald-800/60 px-2.5 py-1 rounded">
+                    FastAPI + PostgreSQL
+                </span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Toast-уведомления -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+
+    <!-- Общие JavaScript утилиты -->
+    <script>
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-600' : (type === 'warning' ? 'bg-amber-600' : 'bg-slate-900 border border-slate-700');
+            toast.className = `${bgClass} text-white px-4 py-3 rounded-lg shadow-xl text-sm flex items-center space-x-2 pointer-events-auto transition transform translate-y-2 opacity-0 duration-300`;
+            toast.innerHTML = `<span>${type === 'error' ? '❌' : (type === 'warning' ? '⚠️' : '✓')}</span><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        function getAuthToken() {
+            return localStorage.getItem('access_token') || '';
+        }
+
+        function getCurrentUser() {
+            try {
+                return JSON.parse(localStorage.getItem('user_data') || '{}');
+            } catch(e) {
+                return {};
+            }
+        }
+
+        function updateAuthUI() {
+            const token = getAuthToken();
+            const user = getCurrentUser();
+            const badge = document.getElementById('userBadge');
+            const loginBtn = document.getElementById('loginBtn');
+            const nameEl = document.getElementById('userName');
+            const roleEl = document.getElementById('userRoleBadge');
+
+            if (token && user && user.email) {
+                if (badge) badge.classList.remove('hidden');
+                if (badge) badge.classList.add('flex');
+                if (loginBtn) loginBtn.classList.add('hidden');
+                if (nameEl) nameEl.textContent = user.full_name_or_company || user.email;
+                if (roleEl) {
+                    roleEl.textContent = user.role || 'CUSTOMER';
+                    if (user.role === 'ADMIN' || user.role === 'MANAGER') {
+                        roleEl.className = 'bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded text-[10px] font-black';
+                    } else {
+                        roleEl.className = 'bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded text-[10px] font-bold';
+                    }
+                }
+            } else {
+                if (badge) badge.classList.add('hidden');
+                if (badge) badge.classList.remove('flex');
+                if (loginBtn) loginBtn.classList.remove('hidden');
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('user_data');
+            showToast('Сессия завершена', 'warning');
+            updateAuthUI();
+            setTimeout(() => window.location.reload(), 500);
+        }
+
+        async function apiFetch(url, options = {}) {
+            const token = getAuthToken();
+            const headers = options.headers || {};
+            if (token && !headers['Authorization']) {
+                headers['Authorization'] = `Bearer ${token}`;
+            }
+            options.headers = headers;
+            const res = await fetch(url, options);
+            if (res.status === 401) {
+                // Истек токен
+                console.warn('Unauthorized request');
+            }
+            return res;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            updateAuthUI();
+        });
+    </script>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

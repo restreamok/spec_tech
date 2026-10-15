@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Вход в систему — СпецТехАренда{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto px-4 py-12">
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-xl p-8">
+        
+        <div class="text-center mb-6">
+            <div class="w-12 h-12 rounded-xl bg-amber-500 text-slate-950 font-black text-2xl flex items-center justify-center mx-auto mb-3 shadow-md shadow-amber-500/30">
+                🚜
+            </div>
+            <h2 class="text-xl font-black text-slate-900">Вход в «СпецТехАренда»</h2>
+            <p class="text-xs text-slate-500 mt-1">Выберите демо-роль для моментального входа или введите данные</p>
+        </div>
+
+        <!-- Демо-кнопки быстрого переключения ролей -->
+        <div class="space-y-2 mb-6 p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">⚡ Быстрый вход (демо-роли)</div>
+            <button onclick="demoLogin('manager@spetsteh.by', 'ManagerSecret2026!', 'Диспетчер парка (Чижик Н.Р.)', 'MANAGER')"
+                    class="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-between transition">
+                <span>⭐ Войти как Диспетчер парка</span>
+                <span class="text-[10px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded">FLEET</span>
+            </button>
+            <button onclick="demoLogin('client1@stroika.by', 'ClientPass123!', 'ОАО «МинскПромСтрой»', 'CUSTOMER')"
+                    class="w-full py-2 px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold text-xs flex items-center justify-between transition">
+                <span>🏢 Заказчик: ОАО «МинскПромСтрой»</span>
+                <span class="text-[10px] text-slate-400">УНП 100123456</span>
+            </button>
+            <button onclick="demoLogin('client2@belmonolit.by', 'ClientPass123!', 'ОДО «БелМонолит»', 'CUSTOMER')"
+                    class="w-full py-2 px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold text-xs flex items-center justify-between transition">
+                <span>🏗️ Заказчик: ОДО «БелМонолит»</span>
+                <span class="text-[10px] text-slate-400">УНП 190987654</span>
+            </button>
+        </div>
+
+        <!-- Обычная форма логина -->
+        <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4 text-xs">
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Email адрес</label>
+                <input type="email" id="loginEmail" required placeholder="manager@spetsteh.by"
+                       class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Пароль</label>
+                <input type="password" id="loginPassword" required placeholder="••••••••"
+                       class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+            </div>
+            <button type="submit" id="loginSubmitBtn"
+                    class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 rounded-xl shadow-lg shadow-amber-500/25 transition text-xs mt-2">
+                Войти в систему
+            </button>
+        </form>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    async function demoLogin(email, password, title, role) {
+        document.getElementById('loginEmail').value = email;
+        document.getElementById('loginPassword').value = password;
+        await performLogin(email, password);
+    }
+
+    async function handleLogin(e) {
+        e.preventDefault();
+        const email = document.getElementById('loginEmail').value.trim();
+        const password = document.getElementById('loginPassword').value;
+        await performLogin(email, password);
+    }
+
+    async function performLogin(email, password) {
+        const btn = document.getElementById('loginSubmitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Авторизация...';
+
+        try {
+            const res = await fetch('/api/v1/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: email, password: password })
+            });
+
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.detail || 'Неверный логин или пароль');
+            }
+
+            const data = await res.json();
+            localStorage.setItem('access_token', data.access_token);
+            if (data.user) {
+                localStorage.setItem('user_data', JSON.stringify(data.user));
+            }
+
+            showToast('Успешный вход в систему!', 'success');
+            updateAuthUI();
+
+            // Перенаправление в зависимости от роли
+            setTimeout(() => {
+                const user = data.user || {};
+                if (user.role === 'ADMIN' || user.role === 'MANAGER') {
+                    window.location.href = '/admin';
+                } else {
+                    window.location.href = '/cabinet';
+                }
+            }, 600);
+
+        } catch(err) {
+            showToast(err.message, 'error');
+            btn.disabled = false;
+            btn.textContent = 'Войти в систему';
+        }
+    }
+</script>
+{% endblock %}

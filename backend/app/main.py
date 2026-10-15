@@ -7,6 +7,7 @@ import uvicorn
 from app.core.config import settings
 from app.api.v1.router import api_router
 from app.api.v1.endpoints.health import router as health_router
+from app.web.router import web_router
 
 app = FastAPI(
     title=f"{settings.PROJECT_NAME} — Backend API",
@@ -42,17 +43,24 @@ app.include_router(health_router, prefix="/api", tags=["Диагностика �
 # Подключение API версии 1 (/api/v1/...) для будущих модулей
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
+# Подключение интерактивного пользовательского веб-интерфейса (Jinja2 + Tailwind)
+app.include_router(web_router)
 
-@app.get("/", tags=["Системные"])
+
+@app.get("/api", tags=["Системные"])
 async def root():
-    """Корневой эндпоинт со статусом системы и ссылками."""
+    """Корневой информационный эндпоинт со статусом системы и ссылками."""
     return {
         "project": settings.PROJECT_NAME,
         "status": "online",
         "version": settings.VERSION,
         "docs": "/docs",
-        "health_check": "/api/health"
+        "health_check": "/api/health",
+        "web_catalog": "/",
+        "web_cabinet": "/cabinet",
+        "web_admin": "/admin"
     }
+
 
 
 if __name__ == "__main__":

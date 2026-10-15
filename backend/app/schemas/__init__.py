@@ -31,6 +31,13 @@ from app.schemas.invoice import (
     InvoiceListResponse,
 )
 
+from app.schemas.admin import (
+    DashboardStatsResponse,
+    EquipmentMaintenanceUpdate,
+    EquipmentTimelineItem,
+    TimelineBookingEntry,
+)
+
 __all__ = [
     "HealthCheckResponse",
     "Token",
@@ -65,7 +72,12 @@ __all__ = [
     "InvoiceResponse",
     "InvoicePaymentRecord",
     "InvoiceListResponse",
+    "DashboardStatsResponse",
+    "EquipmentMaintenanceUpdate",
+    "EquipmentTimelineItem",
+    "TimelineBookingEntry",
 ]
+
 
 
 
