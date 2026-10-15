@@ -33,6 +33,9 @@ class OrderCreate(BaseModel):
     items: List[OrderItemCreate] = Field(..., min_length=1, description="Список арендуемой техники (позиции заказа)")
 
 
+from app.schemas.invoice import InvoiceResponse
+
+
 class OrderItemResponse(BaseModel):
     """Схема представления позиции техники в заказе."""
     id: int
@@ -48,6 +51,12 @@ class OrderItemResponse(BaseModel):
     delivery_price_snapshot: float
     delivery_type_snapshot: DeliveryType
     total_item_price: float
+    start_hour_meter: Optional[float] = None
+    end_hour_meter: Optional[float] = None
+    start_fuel_liters: Optional[float] = None
+    end_fuel_liters: Optional[float] = None
+    defects_notes: Optional[str] = None
+    handover_act_pdf_url: Optional[str] = None
     equipment: Optional[EquipmentResponse] = None
 
     model_config = ConfigDict(from_attributes=True)
@@ -70,10 +79,65 @@ class OrderResponse(BaseModel):
     total_cost: float
     created_at: datetime
     updated_at: Optional[datetime] = None
+
+    # Юридические реквизиты и договоры
+    contract_number: Optional[str] = None
+    contract_date: Optional[date] = None
+    client_legal_name: Optional[str] = None
+    client_legal_address: Optional[str] = None
+    client_unp: Optional[str] = None
+    client_signatory_name: Optional[str] = None
+    client_signatory_basis: Optional[str] = None
+    client_bank_name: Optional[str] = None
+    client_bank_bik: Optional[str] = None
+    client_iban: Optional[str] = None
+
+    # Представитель на объекте
+    site_foreman_name: Optional[str] = None
+    site_foreman_phone: Optional[str] = None
+    site_foreman_basis: Optional[str] = None
+
+    # Ссылки на сгенерированные файлы PDF
+    contract_pdf_url: Optional[str] = None
+    handover_act_pdf_url: Optional[str] = None
+    invoice_pdf_url: Optional[str] = None
+    return_act_pdf_url: Optional[str] = None
+    service_act_pdf_url: Optional[str] = None
+
     items: List[OrderItemResponse] = []
+    invoices: List[InvoiceResponse] = []
     user: Optional[UserResponse] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class OrderDocumentDataUpdate(BaseModel):
+    """Схема для окна менеджера: редактирование реквизитов и параметров перед генерацией документов."""
+    contract_number: Optional[str] = Field(None, max_length=60, description="Номер договора аренды")
+    contract_date: Optional[date] = Field(None, description="Дата заключения договора")
+    client_legal_name: Optional[str] = Field(None, max_length=255, description="Полное наименование заказчика")
+    client_legal_address: Optional[str] = Field(None, max_length=300, description="Юридический адрес заказчика")
+    client_unp: Optional[str] = Field(None, min_length=9, max_length=9, description="УНП заказчика (9 цифр)")
+    client_signatory_name: Optional[str] = Field(None, max_length=150, description="ФИО подписанта со стороны заказчика")
+    client_signatory_basis: Optional[str] = Field(None, max_length=100, description="Основание полномочий (Устав, доверенность)")
+    client_bank_name: Optional[str] = Field(None, max_length=150, description="Наименование банка заказчика")
+    client_bank_bik: Optional[str] = Field(None, max_length=12, description="БИК банка заказчика")
+    client_iban: Optional[str] = Field(None, max_length=34, description="Расчётный счёт IBAN заказчика")
+    site_address: Optional[str] = Field(None, max_length=255, description="Уточненный адрес стройплощадки")
+    site_foreman_name: Optional[str] = Field(None, max_length=150, description="ФИО уполномоченного лица на объекте (прораб)")
+    site_foreman_phone: Optional[str] = Field(None, max_length=30, description="Телефон прораба на объекте")
+    site_foreman_basis: Optional[str] = Field(None, max_length=150, description="Документ полномочий на приёмку (Доверенность №...)")
+    customer_notes: Optional[str] = Field(None, description="Примечания заказчика")
+    manager_notes: Optional[str] = Field(None, description="Служебные примечания менеджера")
+
+
+class OrderItemInspectionUpdate(BaseModel):
+    """Схема фиксации данных осмотра и приёмки спецтехники на объекте."""
+    start_hour_meter: Optional[float] = Field(None, ge=0, description="Показания счетчика моточасов при передаче")
+    end_hour_meter: Optional[float] = Field(None, ge=0, description="Показания счетчика моточасов при возврате")
+    start_fuel_liters: Optional[float] = Field(None, ge=0, description="Уровень топлива при передаче (литры)")
+    end_fuel_liters: Optional[float] = Field(None, ge=0, description="Уровень топлива при возврате (литры)")
+    defects_notes: Optional[str] = Field(None, description="Замечания и дефекты при осмотре на площадке")
 
 
 class OrderListResponse(BaseModel):

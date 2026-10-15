@@ -20,6 +20,7 @@ from app.models.equipment import DeliveryType
 if TYPE_CHECKING:
     from app.models.user import User
     from app.models.equipment import Equipment
+    from app.models.invoice import Invoice
 
 
 class OrderStatus(str, enum.Enum):
@@ -150,6 +151,105 @@ class Order(Base):
         comment="Дата и время последнего обновления"
     )
 
+    # Юридические реквизиты договора (для формирования документов)
+    contract_number: Mapped[Optional[str]] = mapped_column(
+        String(60),
+        nullable=True,
+        comment="Номер официального договора аренды"
+    )
+    contract_date: Mapped[Optional[date]] = mapped_column(
+        Date,
+        nullable=True,
+        comment="Дата заключения договора"
+    )
+
+    # Реквизиты Заказчика (юридического лица или ИП)
+    client_legal_name: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+        comment="Полное наименование заказчика (ООО, ОАО, ИП)"
+    )
+    client_legal_address: Mapped[Optional[str]] = mapped_column(
+        String(300),
+        nullable=True,
+        comment="Юридический адрес заказчика"
+    )
+    client_unp: Mapped[Optional[str]] = mapped_column(
+        String(9),
+        nullable=True,
+        comment="УНП заказчика (9 цифр)"
+    )
+    client_signatory_name: Mapped[Optional[str]] = mapped_column(
+        String(150),
+        nullable=True,
+        comment="ФИО руководителя или подписанта со стороны заказчика"
+    )
+    client_signatory_basis: Mapped[Optional[str]] = mapped_column(
+        String(100),
+        default="Устава",
+        nullable=True,
+        comment="Основание полномочий (Устав, доверенность)"
+    )
+    client_bank_name: Mapped[Optional[str]] = mapped_column(
+        String(150),
+        nullable=True,
+        comment="Наименование банка заказчика"
+    )
+    client_bank_bik: Mapped[Optional[str]] = mapped_column(
+        String(12),
+        nullable=True,
+        comment="БИК банка заказчика"
+    )
+    client_iban: Mapped[Optional[str]] = mapped_column(
+        String(34),
+        nullable=True,
+        comment="Расчетный счет IBAN заказчика"
+    )
+
+    # Представитель Заказчика на строительной площадке (прораб)
+    site_foreman_name: Mapped[Optional[str]] = mapped_column(
+        String(150),
+        nullable=True,
+        comment="ФИО уполномоченного лица на стройплощадке (прораб)"
+    )
+    site_foreman_phone: Mapped[Optional[str]] = mapped_column(
+        String(30),
+        nullable=True,
+        comment="Телефон прораба на объекте"
+    )
+    site_foreman_basis: Mapped[Optional[str]] = mapped_column(
+        String(150),
+        nullable=True,
+        comment="Документ полномочий на приёмку (Доверенность №... или Спецификация)"
+    )
+
+    # Ссылки на сгенерированные файлы PDF
+    contract_pdf_url: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+        comment="Ссылка на PDF договора аренды"
+    )
+    handover_act_pdf_url: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+        comment="Ссылка на общий PDF акта приёма-передачи техники"
+    )
+    invoice_pdf_url: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+        comment="Ссылка на PDF счёта на оплату"
+    )
+    return_act_pdf_url: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+        comment="Ссылка на PDF акта возврата"
+    )
+    service_act_pdf_url: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+        comment="Ссылка на бухгалтерский акт оказанных услуг"
+    )
+
     # Связи
     user: Mapped["User"] = relationship(
         "User",
@@ -157,6 +257,12 @@ class Order(Base):
     )
     items: Mapped[List["OrderItem"]] = relationship(
         "OrderItem",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        lazy="selectin"
+    )
+    invoices: Mapped[List["Invoice"]] = relationship(
+        "Invoice",
         back_populates="order",
         cascade="all, delete-orphan",
         lazy="selectin"
@@ -244,6 +350,38 @@ class OrderItem(Base):
         comment="Итоговая сумма по позиции (смены + доставка), BYN"
     )
 
+    # Метрологические показатели и состояние при физической приёмке на объекте
+    start_hour_meter: Mapped[Optional[float]] = mapped_column(
+        Numeric(10, 1),
+        nullable=True,
+        comment="Показания счетчика моточасов при передаче техники Заказчику"
+    )
+    end_hour_meter: Mapped[Optional[float]] = mapped_column(
+        Numeric(10, 1),
+        nullable=True,
+        comment="Показания счетчика моточасов при возврате техники из аренды"
+    )
+    start_fuel_liters: Mapped[Optional[float]] = mapped_column(
+        Numeric(8, 1),
+        nullable=True,
+        comment="Уровень дизельного топлива в баке при передаче (литры)"
+    )
+    end_fuel_liters: Mapped[Optional[float]] = mapped_column(
+        Numeric(8, 1),
+        nullable=True,
+        comment="Уровень дизельного топлива в баке при возврате (литры)"
+    )
+    defects_notes: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Особые отметки по состоянию и дефектам при приёмке"
+    )
+    handover_act_pdf_url: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+        comment="Ссылка на индивидуальный акт приёма-передачи на данную машину"
+    )
+
     # Связи
     order: Mapped["Order"] = relationship(
         "Order",
@@ -256,3 +394,4 @@ class OrderItem(Base):
 
     def __repr__(self) -> str:
         return f"<OrderItem id={self.id} order_id={self.order_id} equipment_id={self.equipment_id}>"
+

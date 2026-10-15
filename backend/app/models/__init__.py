@@ -4,6 +4,8 @@ from app.models.category import Category
 from app.models.equipment import Equipment, DeliveryType, EquipmentStatus
 from app.models.order import Order, OrderItem, OrderStatus, DocumentStatus
 
+from app.models.invoice import Invoice, InvoiceStatus
+
 __all__ = [
     "Base",
     "User",
@@ -17,5 +19,8 @@ __all__ = [
     "OrderItem",
     "OrderStatus",
     "DocumentStatus",
+    "Invoice",
+    "InvoiceStatus",
 ]
+
 

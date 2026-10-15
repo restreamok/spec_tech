@@ -4,12 +4,14 @@ import os
 import uuid
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_active_user, get_db, require_staff
 from app.models.equipment import Equipment, EquipmentStatus
+from app.models.invoice import Invoice, InvoiceStatus
 from app.models.order import DocumentStatus, Order, OrderItem, OrderStatus
 from app.models.user import User, UserRole
 from app.schemas.order import (
@@ -18,10 +20,17 @@ from app.schemas.order import (
     CostItemCalculation,
     ItemDocumentVerify,
     OrderCreate,
+    OrderDocumentDataUpdate,
+    OrderItemInspectionUpdate,
     OrderItemResponse,
     OrderListResponse,
     OrderResponse,
     OrderStatusUpdate,
+)
+from app.services.document_generator import (
+    generate_contract_pdf,
+    generate_handover_act_pdf,
+    generate_invoice_pdf,
 )
 
 router = APIRouter()
@@ -645,3 +654,320 @@ async def cancel_order(
 
     res = await db.execute(query)
     return res.scalar_one()
+
+
+def get_generated_docs_dir() -> str:
+    """Возвращает абсолютный путь к директории хранения сгенерированных PDF-документов."""
+    backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))
+    docs_dir = os.path.join(backend_dir, "static", "uploads", "generated_docs")
+    os.makedirs(docs_dir, exist_ok=True)
+    return docs_dir
+
+
+@router.get("/{order_id}/document-data", response_model=OrderResponse, summary="Получить данные заказа для подготовки и редактирования документов (окно менеджера)")
+async def get_order_document_data(
+    order_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff)
+):
+    """
+    Получение всех юридических реквизитов, данных договора и счетов заказа для окна менеджера.
+    Доступно сотрудникам (ADMIN, MANAGER).
+    """
+    query = (
+        select(Order)
+        .options(
+            selectinload(Order.items).joinedload(OrderItem.equipment).joinedload(Equipment.category),
+            selectinload(Order.invoices),
+            selectinload(Order.user)
+        )
+        .where(Order.id == order_id)
+    )
+    result = await db.execute(query)
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Заказ с id={order_id} не найден"
+        )
+    return order
+
+
+@router.patch("/{order_id}/document-data", response_model=OrderResponse, summary="Редактировать юридические реквизиты и параметры заказа (окно менеджера)")
+async def update_order_document_data(
+    order_id: int,
+    doc_in: OrderDocumentDataUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff)
+):
+    """
+    Внесение правок в реквизиты сторон, контактные лица на объекте и параметры договора перед генерацией PDF.
+    Доступно сотрудникам (ADMIN, MANAGER).
+    """
+    query = (
+        select(Order)
+        .options(
+            selectinload(Order.items).joinedload(OrderItem.equipment).joinedload(Equipment.category),
+            selectinload(Order.invoices),
+            selectinload(Order.user)
+        )
+        .where(Order.id == order_id)
+    )
+    result = await db.execute(query)
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Заказ с id={order_id} не найден"
+        )
+
+    update_data = doc_in.model_dump(exclude_unset=True)
+    for field, val in update_data.items():
+        setattr(order, field, val)
+
+    await db.commit()
+    await db.refresh(order)
+
+    res = await db.execute(query)
+    return res.scalar_one()
+
+
+@router.post("/{order_id}/generate-documents", response_model=OrderResponse, summary="Сгенерировать официальный пакет документов (Договор, Акты, Счёт-фактура в PDF)")
+async def generate_order_documents(
+    order_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff)
+):
+    """
+    Генерация полного пакета юридических и первичных бухгалтерских документов (PDF):
+    1. Договор аренды строительной спецтехники (по ГК РБ и СТБ 6.38-2016).
+    2. Акты приёма-передачи спецтехники на объекте для каждой единицы техники.
+    3. Счёт-фактура на оплату аренды с реквизитами ЗАО «Альфа-Банк» и созданием Invoice в статусе ISSUED.
+    Доступно менеджерам и администраторам.
+    """
+    query = (
+        select(Order)
+        .options(
+            selectinload(Order.items).joinedload(OrderItem.equipment).joinedload(Equipment.category),
+            selectinload(Order.invoices),
+            selectinload(Order.user)
+        )
+        .where(Order.id == order_id)
+    )
+    result = await db.execute(query)
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Заказ с id={order_id} не найден"
+        )
+
+    docs_dir = get_generated_docs_dir()
+
+    # 1. Заполняем номер и дату договора, если не заданы
+    if not order.contract_number:
+        order.contract_number = f"АР-{order.order_number}"
+    if not order.contract_date:
+        order.contract_date = date.today()
+
+    # 2. Генерация Договора аренды
+    contract_filename = f"contract_{order.order_number}.pdf"
+    contract_path = os.path.join(docs_dir, contract_filename)
+    generate_contract_pdf(order, contract_path)
+    order.contract_pdf_url = f"/static/uploads/generated_docs/{contract_filename}"
+
+    # 3. Генерация Актов приёма-передачи по каждой единице техники
+    first_act_url = None
+    for item in order.items:
+        act_filename = f"act_{order.order_number}_{item.id}.pdf"
+        act_path = os.path.join(docs_dir, act_filename)
+        generate_handover_act_pdf(order, item, act_path)
+        act_url = f"/static/uploads/generated_docs/{act_filename}"
+        item.handover_act_pdf_url = act_url
+        if not first_act_url:
+            first_act_url = act_url
+
+    order.handover_act_pdf_url = first_act_url
+
+    # 4. Создание или обновление Invoice
+    invoice_query = (
+        select(Invoice)
+        .where(Invoice.order_id == order.id, Invoice.status != InvoiceStatus.CANCELLED)
+        .order_by(Invoice.created_at.desc())
+    )
+    inv_res = await db.execute(invoice_query)
+    invoice = inv_res.scalar_one_or_none()
+
+    total_amount = float(order.total_cost)
+    vat_amt = round(total_amount * 20 / 120, 2)
+    no_vat_amt = round(total_amount - vat_amt, 2)
+
+    if not invoice:
+        inv_num = f"INV-{order.order_number}"
+        invoice = Invoice(
+            order_id=order.id,
+            invoice_number=inv_num,
+            amount=total_amount,
+            vat_amount=vat_amt,
+            amount_without_vat=no_vat_amt,
+            status=InvoiceStatus.ISSUED
+        )
+        db.add(invoice)
+        await db.flush()
+    else:
+        invoice.amount = total_amount
+        invoice.vat_amount = vat_amt
+        invoice.amount_without_vat = no_vat_amt
+
+    # 5. Генерация PDF счёта
+    invoice_filename = f"invoice_{order.order_number}.pdf"
+    invoice_path = os.path.join(docs_dir, invoice_filename)
+    generate_invoice_pdf(order, invoice, invoice_path)
+    invoice.pdf_url = f"/static/uploads/generated_docs/{invoice_filename}"
+    order.invoice_pdf_url = invoice.pdf_url
+
+    await db.commit()
+    await db.refresh(order)
+
+    res = await db.execute(query)
+    return res.scalar_one()
+
+
+@router.patch("/{order_id}/items/{item_id}/inspection", response_model=OrderResponse, summary="Зафиксировать показания инструментального контроля на объекте (моточасы, топливо, дефекты)")
+async def update_item_inspection(
+    order_id: int,
+    item_id: int,
+    inspection_in: OrderItemInspectionUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff)
+):
+    """
+    Фиксация показаний счетчика моточасов, уровня дизтоплива и дефектов
+    при передаче техники на строительном объекте либо возврате.
+    Автоматически перегенерирует Акт приёма-передачи с актуальными замерами.
+    """
+    query = (
+        select(Order)
+        .options(
+            selectinload(Order.items).joinedload(OrderItem.equipment).joinedload(Equipment.category),
+            selectinload(Order.invoices),
+            selectinload(Order.user)
+        )
+        .where(Order.id == order_id)
+    )
+    result = await db.execute(query)
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Заказ с id={order_id} не найден"
+        )
+
+    item = next((it for it in order.items if it.id == item_id), None)
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Позиция заказа с id={item_id} не найдена в заказе #{order.order_number}"
+        )
+
+    update_data = inspection_in.model_dump(exclude_unset=True)
+    for field, val in update_data.items():
+        setattr(item, field, val)
+
+    # Если уже был сгенерирован акт приёма-передачи, перегенерируем его с новыми замерами
+    docs_dir = get_generated_docs_dir()
+    act_filename = f"act_{order.order_number}_{item.id}.pdf"
+    act_path = os.path.join(docs_dir, act_filename)
+    generate_handover_act_pdf(order, item, act_path)
+    item.handover_act_pdf_url = f"/static/uploads/generated_docs/{act_filename}"
+
+    await db.commit()
+    await db.refresh(order)
+
+    res = await db.execute(query)
+    return res.scalar_one()
+
+
+@router.get("/{order_id}/download/{doc_type}", summary="Скачать сгенерированный официальный документ в PDF")
+async def download_order_document(
+    order_id: int,
+    doc_type: str,
+    item_id: Optional[int] = Query(None, description="ID единицы техники (для акта приёма-передачи act_handover)"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """
+    Скачивание сгенерированного документа:
+    - doc_type: contract (Договор), act_handover (Акт приёма-передачи), invoice (Счёт-фактура), return_act, service_act.
+    Доступно владельцу заказа (клиенту) либо сотрудникам (ADMIN, MANAGER).
+    """
+    valid_doc_types = {"contract", "act_handover", "invoice", "return_act", "service_act"}
+    if doc_type not in valid_doc_types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Недопустимый тип документа '{doc_type}'. Допустимые: {', '.join(sorted(valid_doc_types))}"
+        )
+
+    query = (
+        select(Order)
+        .options(
+            selectinload(Order.items).joinedload(OrderItem.equipment),
+            selectinload(Order.user)
+        )
+        .where(Order.id == order_id)
+    )
+    result = await db.execute(query)
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Заказ с id={order_id} не найден"
+        )
+
+    if current_user.role not in (UserRole.ADMIN, UserRole.MANAGER) and order.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет прав для скачивания документов по данному заказу"
+        )
+
+    rel_url = None
+    if doc_type == "contract":
+        rel_url = order.contract_pdf_url
+    elif doc_type == "invoice":
+        rel_url = order.invoice_pdf_url
+    elif doc_type == "act_handover":
+        if item_id:
+            it = next((i for i in order.items if i.id == item_id), None)
+            if not it:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Позиция заказа с id={item_id} не найдена"
+                )
+            rel_url = it.handover_act_pdf_url
+        else:
+            rel_url = order.handover_act_pdf_url
+    else:
+        rel_url = getattr(order, f"{doc_type}_pdf_url", None)
+
+    if not rel_url:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Документ '{doc_type}' ещё не был сгенерирован для данного заказа"
+        )
+
+    backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))
+    norm_rel = rel_url.lstrip("/").replace("/", os.sep)
+    file_path = os.path.join(backend_dir, norm_rel)
+
+    if not os.path.exists(file_path):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Файл документа не найден на диске сервера: {os.path.basename(file_path)}"
+        )
+
+    return FileResponse(
+        path=file_path,
+        media_type="application/pdf",
+        filename=os.path.basename(file_path)
+    )
+

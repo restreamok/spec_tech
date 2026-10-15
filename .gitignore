@@ -37,3 +37,12 @@ pgdata/
 *.swo
 .DS_Store
 Thumbs.db
+
+# Uploaded and generated files
+backend/static/uploads/documents/*
+!backend/static/uploads/documents/.gitkeep
+backend/static/uploads/equipment/*
+!backend/static/uploads/equipment/.gitkeep
+backend/static/uploads/generated_docs/*
+!backend/static/uploads/generated_docs/.gitkeep
+

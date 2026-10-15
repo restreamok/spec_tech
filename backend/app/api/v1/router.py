@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth, categories, equipment, orders
+from app.api.v1.endpoints import auth, categories, equipment, invoices, orders
 
 api_router = APIRouter()
 
@@ -12,4 +12,7 @@ api_router.include_router(equipment.router, prefix="/equipment", tags=["Ката
 
 # Подключение модуля заказов и бронирования спецтехники
 api_router.include_router(orders.router, prefix="/orders", tags=["Заказы и бронирование"])
+
+# Подключение счетов на оплату и финансовых документов
+api_router.include_router(invoices.router, prefix="/invoices", tags=["Счета и финансы"])
 
