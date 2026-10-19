@@ -861,10 +861,17 @@
         updateActiveChips();
         if (params.has('sort')) applySorting();
 
+        if (params.has('demo_token')) {
+            localStorage.setItem('access_token', params.get('demo_token'));
+        }
+        if (params.has('demo_user')) {
+            localStorage.setItem('user_data', params.get('demo_user'));
+        }
+
         if (params.has('selected')) {
             const selId = parseInt(params.get('selected'));
             if (!isNaN(selId)) {
-                setTimeout(() => triggerBookingFromCard(selId), 150);
+                setTimeout(() => triggerBookingFromCard(selId), 350);
             }
         }
     }

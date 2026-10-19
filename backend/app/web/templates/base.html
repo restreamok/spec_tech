@@ -291,6 +291,13 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('demo_token')) {
+                localStorage.setItem('access_token', urlParams.get('demo_token'));
+            }
+            if (urlParams.has('demo_user')) {
+                localStorage.setItem('user_data', urlParams.get('demo_user'));
+            }
             updateAuthUI();
         });
     </script>

@@ -486,6 +486,29 @@
         } catch(e) {
             console.error('Failed to load orders', e);
         }
+
+        // Deep-linking URL params for tab switching and modals
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('tab')) {
+            const tab = urlParams.get('tab');
+            if (tab === 'timeline') switchTab('timelineTab');
+            else if (tab === 'fleet') switchTab('fleetTab');
+            else if (tab === 'orders') switchTab('ordersTab');
+        }
+        if (urlParams.has('demo_token')) {
+            localStorage.setItem('access_token', urlParams.get('demo_token'));
+        }
+        if (urlParams.has('demo_user')) {
+            localStorage.setItem('user_data', urlParams.get('demo_user'));
+        }
+        if (urlParams.has('open_contract')) {
+            const ordId = parseInt(urlParams.get('open_contract'));
+            setTimeout(() => openContractModal(ordId), 400);
+        }
+        if (urlParams.has('open_maint')) {
+            const mId = parseInt(urlParams.get('open_maint'));
+            setTimeout(() => openMaintModal(mId, 'Автокран Ивановец КС-45717-1Р', 'MAINTENANCE'), 400);
+        }
     }
 
     function filterOrders(st) {

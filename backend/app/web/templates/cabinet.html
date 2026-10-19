@@ -277,6 +277,12 @@
         renderOrdersList(document.getElementById('historyOrdersContainer'), historyOrders, true);
         // Рендерим счета
         renderInvoicesBlock();
+
+        // Deep-linking tab parameter
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('tab')) {
+            switchCabinetTab(urlParams.get('tab'));
+        }
     }
 
     function renderOrdersList(container, orders, isHistory) {
