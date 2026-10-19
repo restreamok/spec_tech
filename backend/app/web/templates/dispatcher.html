@@ -505,6 +505,20 @@
             const ordId = parseInt(urlParams.get('open_contract'));
             setTimeout(() => openContractModal(ordId), 400);
         }
+        if (urlParams.has('open_inspection')) {
+            const parts = urlParams.get('open_inspection').split(',');
+            const ordId = parseInt(parts[0]);
+            const itId = parseInt(parts[1] || '1');
+            const name = decodeURIComponent(parts[2] || 'Гусеничный экскаватор Caterpillar CAT 320 GC');
+            setTimeout(() => openInspectionModal(ordId, itId, name), 400);
+        }
+        if (urlParams.has('open_booking')) {
+            setTimeout(() => {
+                if (window.timelineBookingsCache && window.timelineBookingsCache.length > 0) {
+                    showBookingDetailById(0);
+                }
+            }, 700);
+        }
         if (urlParams.has('open_maint')) {
             const mId = parseInt(urlParams.get('open_maint'));
             setTimeout(() => openMaintModal(mId, 'Автокран Ивановец КС-45717-1Р', 'MAINTENANCE'), 400);

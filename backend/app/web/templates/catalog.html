@@ -871,7 +871,18 @@
         if (params.has('selected')) {
             const selId = parseInt(params.get('selected'));
             if (!isNaN(selId)) {
-                setTimeout(() => triggerBookingFromCard(selId), 350);
+                setTimeout(() => {
+                    triggerBookingFromCard(selId);
+                    if (params.has('open_without_op')) {
+                        setTimeout(() => {
+                            const checkEl = document.getElementById('modalWithoutOp');
+                            if (checkEl) {
+                                checkEl.checked = true;
+                                toggleLicenseUpload(true);
+                            }
+                        }, 200);
+                    }
+                }, 350);
             }
         }
     }

@@ -227,6 +227,10 @@
     }
 
     async function loadCabinetData() {
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('demo_token')) localStorage.setItem('access_token', urlParams.get('demo_token'));
+        if (urlParams.has('demo_user')) localStorage.setItem('user_data', urlParams.get('demo_user'));
+
         const token = getAuthToken();
         const user = getCurrentUser();
 
@@ -249,6 +253,12 @@
             const data = await res.json();
             allOrders = data.items || [];
             renderCabinet();
+
+            if (urlParams.has('tab')) switchCabinetTab(urlParams.get('tab'));
+            if (urlParams.has('open_upload')) {
+                const ordId = parseInt(urlParams.get('open_upload'));
+                setTimeout(() => openDocModal(ordId, 1), 350);
+            }
         } catch(err) {
             document.getElementById('ordersContainer').innerHTML = `
                 <div class="p-6 text-center bg-white rounded-xl border border-rose-200">
