@@ -60,6 +60,7 @@ async def cabinet_page(request: Request):
 
 
 @web_router.get("/admin", response_class=HTMLResponse)
+@web_router.get("/admin/dispatcher", response_class=HTMLResponse)
 @web_router.get("/dispatcher", response_class=HTMLResponse)
 async def dispatcher_page(request: Request):
     """Рабочее место диспетчера (Yandex Fleet стиль: KPI, оперативная лента, парк, шахматка)."""
@@ -73,6 +74,7 @@ async def dispatcher_page(request: Request):
 
 
 @web_router.get("/login", response_class=HTMLResponse)
+@web_router.get("/auth/login", response_class=HTMLResponse)
 async def login_page(request: Request):
     """Страница входа с быстрым переключением демонстрационных ролей."""
     return templates.TemplateResponse(

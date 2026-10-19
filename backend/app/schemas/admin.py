@@ -14,6 +14,7 @@ class DashboardStatsResponse(BaseModel):
 
     # Операционная очередь
     pending_orders_count: int = Field(..., description="Заявок ожидают проверки диспетчером")
+    pending_documents_count: int = Field(default=0, description="Документов/удостоверений на проверке диспетчером")
     active_orders_count: int = Field(..., description="Активных заказов в работе")
     completed_orders_count: int = Field(..., description="Успешно завершенных заказов")
 

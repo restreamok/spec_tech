@@ -2,81 +2,297 @@
 {% block title %}Личный кабинет заказчика — СпецТехАренда{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
 
-    <!-- Шапка личного кабинета -->
-    <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <!-- Хлебные крошки и заголовок кабинета -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-3 mb-5">
         <div>
-            <div class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 uppercase tracking-wider mb-1">
-                <span>👤 Личный кабинет контрагента</span>
+            <div class="flex items-center space-x-1.5 text-[11px] text-slate-500 mb-1">
+                <a href="/" class="hover:text-slate-900">Главная</a>
+                <span>/</span>
+                <span class="text-slate-700 font-semibold">Личный кабинет</span>
             </div>
-            <h1 id="cabinetUserTitle" class="text-2xl font-black text-slate-900">Кабинет Заказчика</h1>
-            <p id="cabinetUserSub" class="text-xs text-slate-500 mt-1">Загрузка данных профиля...</p>
+            <h1 class="text-xl sm:text-2xl font-black text-slate-950 tracking-tight flex items-center gap-2">
+                Личный кабинет заказчика
+                <span id="activeOrdersCounterBadge" class="text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full">
+                    0 активных
+                </span>
+            </h1>
         </div>
-        <div class="flex items-center space-x-3">
-            <a href="/" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2.5 rounded-xl text-xs shadow-md shadow-amber-500/20 transition">
-                + Новая аренда техники
+
+        <div class="flex items-center space-x-2">
+            <a href="/" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3.5 py-1.5 rounded-lg text-xs shadow-xs transition">
+                + Подобрать технику
             </a>
-            <button onclick="logout()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2.5 rounded-xl text-xs font-semibold transition">
+            <button onclick="logout()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-3 py-1.5 rounded-lg text-xs transition border border-slate-200">
                 Выйти
             </button>
         </div>
     </div>
 
-    <!-- Список заказов -->
-    <div class="space-y-6" id="ordersContainer">
-        <div class="p-8 text-center bg-white rounded-2xl border border-slate-200">
-            <div class="text-3xl mb-2">⏳</div>
-            <p class="text-sm text-slate-500 font-medium">Загрузка реестра ваших заказов и договоров...</p>
+    <!-- БЛОК 1: Профиль и реквизиты контрагента (Marketplace Profile Card) -->
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs mb-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-start space-x-3.5">
+                <div class="w-11 h-11 rounded-xl bg-slate-900 text-amber-400 font-black text-lg flex items-center justify-center shrink-0 shadow-xs">
+                    🏢
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 id="cabinetUserTitle" class="text-base font-black text-slate-950 leading-tight">Загрузка данных организации...</h2>
+                        <span id="cabinetUserRoleBadge" class="bg-slate-100 text-slate-800 text-[10px] font-bold px-2 py-0.5 rounded border border-slate-200">
+                            Юр. лицо
+                        </span>
+                    </div>
+                    <p id="cabinetUserSub" class="text-[11px] text-slate-500 mt-0.5">Получение контактных данных и договоров...</p>
+                </div>
+            </div>
+
+            <!-- Экспресс-сводка по заказам -->
+            <div class="flex items-center gap-3 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100 text-xs">
+                <div class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-center min-w-[90px]">
+                    <div class="text-[10px] text-slate-400 uppercase font-bold">В работе</div>
+                    <div id="statInProgress" class="text-sm font-black text-slate-900">0</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-center min-w-[90px]">
+                    <div class="text-[10px] text-slate-400 uppercase font-bold">На проверке</div>
+                    <div id="statPending" class="text-sm font-black text-amber-600">0</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-center min-w-[90px]">
+                    <div class="text-[10px] text-slate-400 uppercase font-bold">Завершено</div>
+                    <div id="statCompleted" class="text-sm font-black text-emerald-600">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- БЛОК 2: Навигационные вкладки кабинета (Marketplace Section Tabs) -->
+    <div class="flex border-b border-slate-200 mb-5 gap-2 text-xs overflow-x-auto">
+        <button type="button" onclick="switchCabinetTab('active')" id="tabActiveBtn"
+                class="cabinet-tab-btn pb-2.5 px-3 font-bold border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition">
+            <span>🚜 Активные бронирования</span>
+            <span id="activeTabCountBadge" class="bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded-full text-[10px] font-black">0</span>
+        </button>
+        <button type="button" onclick="switchCabinetTab('history')" id="tabHistoryBtn"
+                class="cabinet-tab-btn pb-2.5 px-3 font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent flex items-center gap-1.5 transition">
+            <span>📦 История аренды и архив</span>
+            <span id="historyTabCountBadge" class="bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full text-[10px] font-bold">0</span>
+        </button>
+        <button type="button" onclick="switchCabinetTab('billing')" id="tabBillingBtn"
+                class="cabinet-tab-btn pb-2.5 px-3 font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent flex items-center gap-1.5 transition">
+            <span>💳 Реквизиты и оплата в Альфа-Банке</span>
+        </button>
+    </div>
+
+    <!-- 1. ВКЛАДКА: АКТИВНЫЕ БРОНИРОВАНИЯ -->
+    <div id="sectionActiveOrders" class="space-y-4">
+        <div id="ordersContainer" class="space-y-4">
+            <div class="p-8 text-center bg-white rounded-xl border border-slate-200">
+                <div class="text-2xl mb-2">⏳</div>
+                <p class="text-xs text-slate-500 font-medium">Загрузка ваших заказов...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. ВКЛАДКА: ИСТОРИЯ И АРХИВ -->
+    <div id="sectionHistoryOrders" class="space-y-4 hidden">
+        <div id="historyOrdersContainer" class="space-y-4">
+            <div class="p-8 text-center bg-white rounded-xl border border-slate-200">
+                <div class="text-2xl mb-2">📦</div>
+                <p class="text-xs text-slate-500 font-medium">Архив выполненных заказов пуст.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. ВКЛАДКА: РЕКВИЗИТЫ И ОПЛАТА В АЛЬФА-БАНКЕ -->
+    <div id="sectionBilling" class="space-y-4 hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            
+            <!-- Официальные платёжные реквизиты Арендодателя -->
+            <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
+                <div class="flex items-center space-x-2.5 pb-3 border-b border-slate-100 mb-3">
+                    <div class="w-8 h-8 rounded-lg bg-rose-600 text-white font-black text-sm flex items-center justify-center">
+                        A
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">ЗАО «Альфа-Банк» (Реквизиты для оплаты)</h3>
+                        <p class="text-[11px] text-slate-500">Безналичный расчёт для юридических лиц и ИП</p>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                    <div class="flex justify-between py-1 border-b border-slate-100">
+                        <span class="text-slate-500">Получатель платежа:</span>
+                        <span class="font-bold text-slate-900">ООО «СпецТехАренда»</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-slate-100">
+                        <span class="text-slate-500">УНП получателя:</span>
+                        <span class="font-mono font-bold text-slate-900">193882244</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-slate-100">
+                        <span class="text-slate-500">Банк получателя:</span>
+                        <span class="font-bold text-slate-900">ЗАО «Альфа-Банк», г. Минск</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-slate-100">
+                        <span class="text-slate-500">БИК банка (SWIFT):</span>
+                        <span class="font-mono font-bold text-slate-900">ALFABY2X</span>
+                    </div>
+                    <div class="py-1 border-b border-slate-100">
+                        <span class="text-slate-500 block mb-0.5">Расчётный счёт (IBAN):</span>
+                        <div class="flex items-center justify-between bg-slate-50 p-2 rounded border border-slate-200">
+                            <span class="font-mono font-black text-slate-950 text-xs">BY45 ALFA 3012 1937 8945 6000 0933</span>
+                            <button onclick="copyToClipboard('BY45 ALFA 3012 1937 8945 6000 0933', 'IBAN скопирован!')" class="text-amber-700 hover:text-amber-900 font-bold text-[11px]">
+                                Копировать
+                            </button>
+                        </div>
+                    </div>
+                    <div class="pt-1 text-[11px] text-slate-600 bg-amber-50/60 border border-amber-200 p-2.5 rounded-lg">
+                        <b>Назначение платежа:</b> «Оплата по счёту №... за аренду строительной техники согласно договору, в том числе НДС 20%».
+                    </div>
+                </div>
+            </div>
+
+            <!-- Реестр счетов к оплате -->
+            <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+                    <h3 class="text-sm font-bold text-slate-900">Реестр выставленных счетов</h3>
+                    <span class="text-[11px] text-slate-400">Счета формируются в PDF с НДС 20%</span>
+                </div>
+                <div id="invoicesListContainer" class="space-y-2 text-xs">
+                    <div class="text-center py-6 text-slate-400">Загрузка счетов...</div>
+                </div>
+            </div>
+
         </div>
     </div>
 
 </div>
+
+<!-- Модальное окно загрузки удостоверения машиниста -->
+<div id="uploadDocModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 hidden">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full border border-slate-200 p-5 text-xs">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+            <h3 class="text-sm font-black text-slate-900">Загрузка удостоверения машиниста</h3>
+            <button onclick="closeDocModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+        </div>
+
+        <form id="uploadDocForm" onsubmit="submitDocUpload(event)" class="space-y-3">
+            <input type="hidden" id="uploadOrderId">
+            <input type="hidden" id="uploadItemId">
+
+            <p class="text-[11px] text-slate-600">
+                Для согласования аренды без оператора прикрепите чёткую фотографию или скан удостоверения машиниста (.pdf, .jpg, .png).
+            </p>
+
+            <div>
+                <label class="block font-bold text-slate-700 text-[11px] mb-1">Файл документа *</label>
+                <input type="file" id="modalDocFileInput" required accept=".pdf,.jpg,.jpeg,.png,.webp"
+                       class="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-800 cursor-pointer">
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeDocModal()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50">Отмена</button>
+                <button type="submit" id="submitDocBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-1.5 rounded-lg shadow-xs transition">
+                    Загрузить документ
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 {% endblock %}
 
 {% block scripts %}
 <script>
+    let allOrders = [];
+
+    function copyToClipboard(text, msg) {
+        navigator.clipboard.writeText(text).then(() => {
+            showToast(msg || 'Скопировано в буфер обмена', 'success');
+        });
+    }
+
+    function switchCabinetTab(tab) {
+        document.getElementById('sectionActiveOrders').classList.toggle('hidden', tab !== 'active');
+        document.getElementById('sectionHistoryOrders').classList.toggle('hidden', tab !== 'history');
+        document.getElementById('sectionBilling').classList.toggle('hidden', tab !== 'billing');
+
+        const activeBtn = document.getElementById('tabActiveBtn');
+        const historyBtn = document.getElementById('tabHistoryBtn');
+        const billingBtn = document.getElementById('tabBillingBtn');
+
+        activeBtn.className = tab === 'active' ? 'cabinet-tab-btn pb-2.5 px-3 font-bold border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition' : 'cabinet-tab-btn pb-2.5 px-3 font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent flex items-center gap-1.5 transition';
+        historyBtn.className = tab === 'history' ? 'cabinet-tab-btn pb-2.5 px-3 font-bold border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition' : 'cabinet-tab-btn pb-2.5 px-3 font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent flex items-center gap-1.5 transition';
+        billingBtn.className = tab === 'billing' ? 'cabinet-tab-btn pb-2.5 px-3 font-bold border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition' : 'cabinet-tab-btn pb-2.5 px-3 font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent flex items-center gap-1.5 transition';
+    }
+
     async function loadCabinetData() {
         const token = getAuthToken();
         const user = getCurrentUser();
 
         if (!token || !user || !user.email) {
             showToast('Пожалуйста, авторизуйтесь для доступа к личному кабинету', 'warning');
-            setTimeout(() => window.location.href = '/login', 800);
+            setTimeout(() => window.location.href = '/login', 600);
             return;
         }
 
         // Обновляем профиль
         document.getElementById('cabinetUserTitle').textContent = user.full_name_or_company || user.email;
-        document.getElementById('cabinetUserSub').textContent = `Email: ${user.email} • Тел: ${user.phone || 'не указан'} • Роль: ${user.role}`;
+        document.getElementById('cabinetUserSub').textContent = `Email: ${user.email} • Телефон: ${user.phone || 'не указан'} • УНП: ${user.unp || 'не указан'}`;
+        if (user.role === 'ADMIN' || user.role === 'MANAGER') {
+            document.getElementById('cabinetUserRoleBadge').textContent = 'Администратор / Диспетчер';
+        }
 
         try {
             const res = await apiFetch('/api/v1/orders');
             if (!res.ok) throw new Error('Не удалось загрузить заказы');
             const data = await res.json();
-            renderOrders(data.items || []);
+            allOrders = data.items || [];
+            renderCabinet();
         } catch(err) {
             document.getElementById('ordersContainer').innerHTML = `
-                <div class="p-8 text-center bg-white rounded-2xl border border-rose-200">
-                    <p class="text-sm text-rose-600 font-bold">Ошибка: ${err.message}</p>
+                <div class="p-6 text-center bg-white rounded-xl border border-rose-200">
+                    <p class="text-xs text-rose-600 font-bold">Ошибка загрузки: ${err.message}</p>
                 </div>
             `;
         }
     }
 
-    function renderOrders(orders) {
-        const container = document.getElementById('ordersContainer');
+    function renderCabinet() {
+        const activeOrders = allOrders.filter(o => o.status !== 'COMPLETED' && o.status !== 'CANCELLED');
+        const historyOrders = allOrders.filter(o => o.status === 'COMPLETED' || o.status === 'CANCELLED');
+
+        // Счетчики
+        document.getElementById('activeOrdersCounterBadge').textContent = `${activeOrders.length} активных`;
+        document.getElementById('activeTabCountBadge').textContent = activeOrders.length;
+        document.getElementById('historyTabCountBadge').textContent = historyOrders.length;
+
+        document.getElementById('statInProgress').textContent = allOrders.filter(o => o.status === 'IN_PROGRESS').length;
+        document.getElementById('statPending').textContent = allOrders.filter(o => o.status === 'PENDING' || o.status === 'UNDER_REVIEW').length;
+        document.getElementById('statCompleted').textContent = allOrders.filter(o => o.status === 'COMPLETED').length;
+
+        // Рендерим активные
+        renderOrdersList(document.getElementById('ordersContainer'), activeOrders, false);
+        // Рендерим историю
+        renderOrdersList(document.getElementById('historyOrdersContainer'), historyOrders, true);
+        // Рендерим счета
+        renderInvoicesBlock();
+    }
+
+    function renderOrdersList(container, orders, isHistory) {
         if (!orders || orders.length === 0) {
             container.innerHTML = `
-                <div class="p-12 text-center bg-white rounded-2xl border border-slate-200 shadow-sm">
-                    <div class="text-5xl mb-3 text-slate-300">📋</div>
-                    <h3 class="text-base font-bold text-slate-800">У вас пока нет активных бронирований</h3>
-                    <p class="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-6">
-                        Выберите подходящую спецтехнику в каталоге, укажите даты подачи на строительную площадку и оформите первую заявку.
+                <div class="p-8 text-center bg-white rounded-xl border border-slate-200">
+                    <div class="text-3xl mb-2 text-slate-300">${isHistory ? '📦' : '📋'}</div>
+                    <h3 class="text-sm font-bold text-slate-800">${isHistory ? 'История заказов пуста' : 'Нет активных бронирований техники'}</h3>
+                    <p class="text-[11px] text-slate-500 mt-1 mb-3">
+                        ${isHistory ? 'Завершенные и архивные аренды будут отображаться здесь.' : 'Выберите подходящую строительную машину в каталоге и подайте заявку на объект.'}
                     </p>
-                    <a href="/" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-xs shadow-md shadow-amber-500/25 transition">
-                        Перейти в каталог техники
-                    </a>
+                    ${!isHistory ? `
+                        <a href="/" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-lg text-xs shadow-xs transition">
+                            Открыть каталог спецтехники
+                        </a>
+                    ` : ''}
                 </div>
             `;
             return;
@@ -87,35 +303,35 @@
             let statusBadge = '';
             switch(ord.status) {
                 case 'PENDING':
-                    statusBadge = '<span class="bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-1 rounded-md text-xs font-bold">Ожидает рассмотрения</span>';
+                    statusBadge = '<span class="bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded text-[10px] font-bold">Ожидает рассмотрения</span>';
                     break;
                 case 'UNDER_REVIEW':
-                    statusBadge = '<span class="bg-blue-100 text-blue-800 border border-blue-300 px-2.5 py-1 rounded-md text-xs font-bold">Проверка удостоверения</span>';
+                    statusBadge = '<span class="bg-blue-100 text-blue-900 border border-blue-300 px-2 py-0.5 rounded text-[10px] font-bold">Проверка удостоверения</span>';
                     break;
                 case 'APPROVED':
-                    statusBadge = '<span class="bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded-md text-xs font-bold">✓ Заказ одобрен</span>';
+                    statusBadge = '<span class="bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded text-[10px] font-bold">✓ Заказ одобрен</span>';
                     break;
                 case 'IN_PROGRESS':
-                    statusBadge = '<span class="bg-purple-100 text-purple-800 border border-purple-300 px-2.5 py-1 rounded-md text-xs font-bold">🚜 Техника на объекте</span>';
+                    statusBadge = '<span class="bg-blue-100 text-blue-900 border border-blue-300 px-2 py-0.5 rounded text-[10px] font-bold">🚜 На объекте в работе</span>';
                     break;
                 case 'COMPLETED':
-                    statusBadge = '<span class="bg-slate-100 text-slate-800 border border-slate-300 px-2.5 py-1 rounded-md text-xs font-bold">Аренда завершена</span>';
+                    statusBadge = '<span class="bg-slate-100 text-slate-800 border border-slate-300 px-2 py-0.5 rounded text-[10px] font-bold">Аренда завершена</span>';
                     break;
                 case 'CANCELLED':
-                    statusBadge = '<span class="bg-rose-100 text-rose-800 border border-rose-300 px-2.5 py-1 rounded-md text-xs font-bold">Отменен</span>';
+                    statusBadge = '<span class="bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded text-[10px] font-bold">Отменен</span>';
                     break;
                 default:
-                    statusBadge = `<span class="bg-slate-100 text-slate-800 px-2.5 py-1 rounded-md text-xs font-bold">${ord.status}</span>`;
+                    statusBadge = `<span class="bg-slate-100 text-slate-800 px-2 py-0.5 rounded text-[10px] font-bold">${ord.status}</span>`;
             }
 
-            // Таблица позиций
+            // Позиции техники в заказе
             const itemsHtml = ord.items.map(it => {
                 const equipName = it.equipment ? it.equipment.name : `Техника #${it.equipment_id}`;
-                const opText = it.without_operator ? 'Без оператора' : 'С экипажем';
+                const opText = it.without_operator ? 'Без экипажа' : 'С машинистом';
                 const delivText = it.delivery_type_snapshot === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом';
-                
+
                 // Документ удостоверения
-                let docHtml = '—';
+                let docHtml = '<span class="text-slate-400">—</span>';
                 if (it.without_operator) {
                     if (it.operator_document_url) {
                         const isVerified = it.operator_document_status === 'VERIFIED';
@@ -123,57 +339,63 @@
                         const badgeTitle = isVerified ? 'Подтверждено' : 'На проверке';
                         docHtml = `
                             <div class="inline-flex items-center gap-1.5">
-                                <a href="${it.operator_document_url}" target="_blank" class="text-blue-600 hover:underline font-semibold text-[11px]">
-                                    📄 Права машиниста
+                                <a href="${it.operator_document_url}" target="_blank" class="text-blue-600 hover:underline font-bold text-[11px]">
+                                    📄 Права
                                 </a>
-                                <span class="px-1.5 py-0.5 rounded text-[10px] border font-bold ${badgeColor}">
+                                <span class="px-1.5 py-0.2 rounded text-[9px] border font-bold ${badgeColor}">
                                     ${badgeTitle}
                                 </span>
                             </div>
                         `;
                     } else {
-                        docHtml = '<span class="text-rose-500 text-[11px] font-bold">Не прикреплен</span>';
+                        docHtml = `
+                            <button onclick="openDocModal(${ord.id}, ${it.id})" class="text-amber-700 hover:text-amber-900 bg-amber-50 border border-amber-300 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                + Загрузить скан
+                            </button>
+                        `;
                     }
                 }
 
                 return `
                     <tr class="border-b border-slate-100 text-xs">
-                        <td class="py-2.5 font-bold text-slate-900">${equipName}</td>
-                        <td class="py-2.5 text-slate-600">${it.start_date} — ${it.end_date} (${it.shifts_count} смен)</td>
-                        <td class="py-2.5 text-slate-600">${opText}</td>
-                        <td class="py-2.5 text-slate-600">${delivText}</td>
-                        <td class="py-2.5">${docHtml}</td>
-                        <td class="py-2.5 font-bold text-right text-slate-900">${it.total_item_price.toFixed(2)} BYN</td>
+                        <td class="py-2 font-bold text-slate-900">${equipName}</td>
+                        <td class="py-2 text-slate-600 font-mono text-[11px]">${it.start_date} — ${it.end_date} (${it.shifts_count} см)</td>
+                        <td class="py-2 text-slate-700">${opText}</td>
+                        <td class="py-2 text-slate-600">${delivText}</td>
+                        <td class="py-2">${docHtml}</td>
+                        <td class="py-2 font-black text-right text-slate-950">${it.total_item_price.toFixed(2)} BYN</td>
                     </tr>
                 `;
             }).join('');
 
-            // Блок сгенерированных документов (PDF)
+            // Блок комплекта документов (PDF)
             let docsBlock = '';
             const hasDocs = ord.contract_pdf_url || ord.invoice_pdf_url || ord.handover_act_pdf_url;
+            const authToken = getAuthToken();
             if (hasDocs) {
                 docsBlock = `
-                    <div class="mt-4 pt-4 border-t border-slate-100 bg-amber-50/50 rounded-xl p-3.5 border border-amber-100">
-                        <div class="text-[11px] font-bold text-amber-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                            <span>📄 Официальные документы по заказу (PDF):</span>
+                    <div class="mt-3 pt-3 border-t border-slate-100 bg-slate-50/70 rounded-lg p-2.5 border border-slate-200/80">
+                        <div class="text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                            <span>📄 Официальный комплект документов (PDF с ЭЦП):</span>
+                            <span class="text-emerald-700 font-semibold">Банк: ЗАО «Альфа-Банк»</span>
                         </div>
                         <div class="flex flex-wrap gap-2">
                             ${ord.contract_pdf_url ? `
-                                <a href="/api/v1/orders/${ord.id}/download/contract" target="_blank"
-                                   class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm transition">
-                                    <span>📑 Договор аренды (PDF)</span>
+                                <a href="/api/v1/orders/${ord.id}/download/contract?token=${encodeURIComponent(authToken)}" target="_blank"
+                                   class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-900 text-xs font-bold px-2.5 py-1.5 rounded-md border border-slate-200 shadow-2xs transition">
+                                    <span>📑 Договор аренды</span>
                                 </a>
                             ` : ''}
                             ${ord.invoice_pdf_url ? `
-                                <a href="/api/v1/orders/${ord.id}/download/invoice" target="_blank"
-                                   class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-emerald-800 text-xs font-bold px-3 py-1.5 rounded-lg border border-emerald-200 shadow-sm transition">
-                                    <span>💳 Счёт Альфа-Банк (PDF)</span>
+                                <a href="/api/v1/orders/${ord.id}/download/invoice?token=${encodeURIComponent(authToken)}" target="_blank"
+                                   class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-emerald-900 text-xs font-bold px-2.5 py-1.5 rounded-md border border-emerald-300 shadow-2xs transition">
+                                    <span>💳 Счёт Альфа-Банк (НДС 20%)</span>
                                 </a>
                             ` : ''}
                             ${ord.handover_act_pdf_url ? `
-                                <a href="/api/v1/orders/${ord.id}/download/act_handover" target="_blank"
-                                   class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm transition">
-                                    <span>📋 Акт приёма-передачи (PDF)</span>
+                                <a href="/api/v1/orders/${ord.id}/download/act_handover?token=${encodeURIComponent(authToken)}" target="_blank"
+                                   class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-900 text-xs font-bold px-2.5 py-1.5 rounded-md border border-slate-200 shadow-2xs transition">
+                                    <span>📋 Акт приёма-передачи</span>
                                 </a>
                             ` : ''}
                         </div>
@@ -181,68 +403,77 @@
                 `;
             } else {
                 docsBlock = `
-                    <div class="mt-3 text-[11px] text-slate-400 italic">
-                        Договор и счёт на оплату формируются диспетчером после согласования графика подачи.
+                    <div class="mt-2 text-[10px] text-slate-400 italic">
+                        Комплект PDF (Договор, Акт, Счёт Альфа-Банка) выпускается диспетчером после согласования графика подачи.
                     </div>
                 `;
             }
 
-            // Кнопка отмены
-            const canCancel = ord.status === 'PENDING' || ord.status === 'UNDER_REVIEW';
-            const cancelBtn = canCancel ? `
-                <button onclick="cancelOrder(${ord.id})" class="text-xs text-rose-600 hover:text-rose-800 font-bold hover:underline">
-                    Отменить заявку
-                </button>
-            ` : '';
+            // Правило отмены за >= 24ч
+            const startDate = new Date(ord.delivery_datetime || ord.items[0]?.start_date);
+            const now = new Date();
+            const hoursDiff = (startDate - now) / (1000 * 60 * 60);
+            const canCancel = (ord.status === 'PENDING' || ord.status === 'UNDER_REVIEW' || (ord.status === 'APPROVED' && hoursDiff >= 24));
+
+            let cancelBtn = '';
+            if (canCancel) {
+                cancelBtn = `
+                    <button onclick="cancelOrder(${ord.id})" class="text-xs text-rose-600 hover:text-rose-800 font-bold hover:underline">
+                        Отменить заявку
+                    </button>
+                `;
+            } else if (ord.status !== 'COMPLETED' && ord.status !== 'CANCELLED') {
+                cancelBtn = `
+                    <span class="text-[10px] text-slate-400" title="До начала подачи осталось менее 24 часов">
+                        🔒 Отмена заблокирована (< 24 ч)
+                    </span>
+                `;
+            }
 
             return `
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 hover:shadow-md transition">
-                    <!-- Шапка заказа -->
-                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-4 border-b border-slate-100 gap-2">
+                <div class="bg-white rounded-xl border border-slate-200 shadow-2xs p-4 hover:border-slate-300 transition">
+                    <!-- Шапка карточки заказа -->
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-3 border-b border-slate-100 gap-2">
                         <div>
-                            <div class="flex items-center gap-3">
-                                <h3 class="text-base font-extrabold text-slate-900">Заказ #${ord.order_number}</h3>
+                            <div class="flex items-center gap-2">
+                                <h3 class="text-sm font-black text-slate-950">Заказ #${ord.order_number}</h3>
                                 ${statusBadge}
                             </div>
-                            <p class="text-xs text-slate-400 mt-0.5">Создан: ${new Date(ord.created_at).toLocaleString('ru-RU')}</p>
+                            <p class="text-[10px] text-slate-400 mt-0.5">Оформлен: ${new Date(ord.created_at).toLocaleString('ru-RU')}</p>
                         </div>
                         <div class="text-right">
-                            <div class="text-lg font-black text-slate-900">${ord.total_cost.toFixed(2)} BYN</div>
-                            <div class="text-[11px] text-slate-500">Включая НДС 20%</div>
+                            <div class="text-base font-black text-slate-950">${ord.total_cost.toFixed(2)} BYN</div>
+                            <div class="text-[10px] text-slate-400">Включая НДС 20%</div>
                         </div>
                     </div>
 
-                    <!-- Сведения о доставке -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 py-3 text-xs bg-slate-50/70 p-3 rounded-xl my-3">
+                    <!-- Детали строительного объекта -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 py-2.5 text-xs bg-slate-50/70 p-2.5 rounded-lg my-2.5 border border-slate-100">
                         <div>
-                            <span class="text-slate-400">Объект:</span>
-                            <span class="font-semibold text-slate-800 ml-1">${ord.site_address}</span>
+                            <span class="text-slate-400 text-[10px] block">Стройплощадка:</span>
+                            <span class="font-semibold text-slate-800 text-[11px]">${ord.site_address}</span>
                         </div>
                         <div>
-                            <span class="text-slate-400">Подача:</span>
-                            <span class="font-semibold text-slate-800 ml-1">${new Date(ord.delivery_datetime).toLocaleString('ru-RU')}</span>
+                            <span class="text-slate-400 text-[10px] block">Подача машины:</span>
+                            <span class="font-semibold text-slate-800 text-[11px]">${new Date(ord.delivery_datetime).toLocaleString('ru-RU')}</span>
                         </div>
                         <div>
-                            <span class="text-slate-400">Контактное лицо:</span>
-                            <span class="font-semibold text-slate-800 ml-1">${ord.contact_name} (${ord.contact_phone})</span>
-                        </div>
-                        <div>
-                            <span class="text-slate-400">Договор:</span>
-                            <span class="font-semibold text-slate-800 ml-1">${ord.contract_number || 'Формируется'}</span>
+                            <span class="text-slate-400 text-[10px] block">Прораб на объекте:</span>
+                            <span class="font-semibold text-slate-800 text-[11px]">${ord.contact_name} (${ord.contact_phone})</span>
                         </div>
                     </div>
 
-                    <!-- Таблица единиц техники -->
+                    <!-- Таблица спецтехники -->
                     <div class="overflow-x-auto">
                         <table class="w-full text-left">
                             <thead>
-                                <tr class="text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-200/80">
-                                    <th class="pb-2">Спецтехника</th>
-                                    <th class="pb-2">Сроки</th>
-                                    <th class="pb-2">Режим</th>
-                                    <th class="pb-2">Доставка</th>
-                                    <th class="pb-2">Документы</th>
-                                    <th class="pb-2 text-right">Сумма</th>
+                                <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                                    <th class="pb-1.5">Машина</th>
+                                    <th class="pb-1.5">Даты и смены</th>
+                                    <th class="pb-1.5">Режим</th>
+                                    <th class="pb-1.5">Доставка</th>
+                                    <th class="pb-1.5">Удостоверение</th>
+                                    <th class="pb-1.5 text-right">Сумма</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -251,23 +482,71 @@
                         </table>
                     </div>
 
-                    <!-- Блок документов -->
+                    <!-- Комплект официальных PDF -->
                     ${docsBlock}
 
-                    <!-- Подвал карточки -->
-                    <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center">
-                        <div class="text-xs text-slate-400">
-                            ${ord.customer_notes ? `Примечание: <span class="text-slate-600">${ord.customer_notes}</span>` : ''}
+                    <!-- Подвал карточки заказа -->
+                    <div class="mt-3 pt-2.5 border-t border-slate-100 flex justify-between items-center text-xs">
+                        <div class="text-[11px] text-slate-500">
+                            ${ord.customer_notes ? `Примечание: <span class="text-slate-700 font-medium">${ord.customer_notes}</span>` : 'Аренда с соблюдением требований Госпромнадзора РБ'}
                         </div>
-                        ${cancelBtn}
+                        <div>
+                            ${cancelBtn}
+                        </div>
                     </div>
                 </div>
             `;
         }).join('');
     }
 
+    function renderInvoicesBlock() {
+        const container = document.getElementById('invoicesListContainer');
+        const invoices = [];
+
+        allOrders.forEach(ord => {
+            if (ord.invoices && ord.invoices.length > 0) {
+                ord.invoices.forEach(inv => {
+                    invoices.push({ ...inv, order_number: ord.order_number, order_id: ord.id });
+                });
+            }
+        });
+
+        if (invoices.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-6 text-slate-400 text-xs">
+                    Счета на оплату пока не сформированы.
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = invoices.map(inv => {
+            const isPaid = inv.status === 'PAID';
+            return `
+                <div class="p-3 rounded-lg border ${isPaid ? 'border-emerald-200 bg-emerald-50/40' : 'border-amber-200 bg-amber-50/40'} flex justify-between items-center">
+                    <div>
+                        <div class="font-bold text-slate-900 flex items-center gap-2">
+                            <span>Счёт #${inv.invoice_number}</span>
+                            <span class="text-[9px] font-bold px-1.5 py-0.2 rounded ${isPaid ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}">
+                                ${isPaid ? 'ОПЛАЧЕН' : 'ОЖИДАЕТ ОПЛАТЫ'}
+                            </span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">К заказу #${inv.order_number}</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="font-black text-slate-950">${inv.amount.toFixed(2)} BYN</div>
+                        <a href="/api/v1/orders/${inv.order_id}/download/invoice?token=${encodeURIComponent(getAuthToken())}" target="_blank" class="text-blue-600 hover:underline text-[10px] font-bold">
+                            Скачать PDF
+                        </a>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Отмена заказа за >= 24ч
     async function cancelOrder(orderId) {
-        if (!confirm('Вы действительно хотите отменить заявку на аренду техники?')) return;
+        if (!confirm('Вы подтверждаете отмену заявки на аренду техники?')) return;
         try {
             const res = await apiFetch(`/api/v1/orders/${orderId}/cancel`, { method: 'POST' });
             if (!res.ok) {
@@ -278,6 +557,57 @@
             loadCabinetData();
         } catch(err) {
             showToast(err.message, 'error');
+        }
+    }
+
+    // Модальное окно дозагрузки удостоверения машиниста
+    function openDocModal(orderId, itemId) {
+        document.getElementById('uploadOrderId').value = orderId;
+        document.getElementById('uploadItemId').value = itemId;
+        document.getElementById('uploadDocModal').classList.remove('hidden');
+    }
+
+    function closeDocModal() {
+        document.getElementById('uploadDocModal').classList.add('hidden');
+    }
+
+    async function submitDocUpload(e) {
+        e.preventDefault();
+        const orderId = document.getElementById('uploadOrderId').value;
+        const itemId = document.getElementById('uploadItemId').value;
+        const fileInput = document.getElementById('modalDocFileInput');
+        const submitBtn = document.getElementById('submitDocBtn');
+
+        if (!fileInput.files || !fileInput.files[0]) {
+            showToast('Выберите файл удостоверения', 'error');
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Загрузка...';
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        try {
+            const res = await apiFetch(`/api/v1/orders/${orderId}/items/${itemId}/document`, {
+                method: 'POST',
+                body: formData
+            });
+
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.detail || 'Ошибка загрузки документа');
+            }
+
+            showToast('Удостоверение машиниста успешно передано на проверку диспетчеру!', 'success');
+            closeDocModal();
+            loadCabinetData();
+        } catch(err) {
+            showToast(err.message, 'error');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Загрузить документ';
         }
     }
 

@@ -1,335 +1,898 @@
 {% extends "base.html" %}
-{% block title %}Каталог строительной и специальной техники — СпецТехАренда{% endblock %}
+{% block title %}Каталог спецтехники в Минске — Аренда без посредников — СпецТехАренда{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
 
-    <!-- Промо-баннер -->
-    <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-amber-950 rounded-2xl p-6 sm:p-8 text-white shadow-xl mb-8 border border-slate-700/60 flex flex-col md:flex-row items-center justify-between gap-6">
+    <!-- Хлебные крошки и заголовок раздела (Marketplace Breadcrumbs & Header) -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2 mb-4">
         <div>
-            <div class="inline-flex items-center gap-2 bg-amber-500/20 text-amber-300 text-xs px-3 py-1 rounded-full font-bold border border-amber-500/30 mb-3">
-                <span>⭐ Собственный парк техники в Минске</span>
+            <div class="flex items-center space-x-1.5 text-[11px] text-slate-500 mb-1">
+                <a href="/" class="hover:text-slate-900">Главная</a>
+                <span>/</span>
+                <span class="text-slate-700 font-medium">Аренда спецтехники</span>
+                <span>/</span>
+                <span class="text-amber-700 font-semibold">Минск</span>
             </div>
-            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Аренда тяжелой спецтехники для строительных объектов</h1>
-            <p class="text-slate-300 text-sm mt-2 max-w-2xl leading-relaxed">
-                Гусеничные и колесные экскаваторы, автокраны, автовышки. Доставка на объект низкорамными тралами либо своим ходом. Возможность аренды с экипажем или без оператора при наличии квалификационного удостоверения.
-            </p>
-        </div>
-        <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto shrink-0">
-            <a href="#catalogGrid" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-5 py-3 rounded-xl text-center text-sm shadow-lg shadow-amber-500/25 transition">
-                Выбрать технику в каталоге
-            </a>
-            <a href="/cabinet" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-5 py-3 rounded-xl text-center text-sm font-medium transition">
-                Мои бронирования
-            </a>
-        </div>
-    </div>
-
-    <!-- Фильтры и поиск -->
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 mb-8">
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-            <!-- Поиск -->
-            <div class="md:col-span-2">
-                <label class="block text-xs font-bold text-slate-600 mb-1 uppercase tracking-wider">Поиск техники</label>
-                <div class="relative">
-                    <input type="text" id="searchInput" placeholder="Поиск по названию (CAT, Liebherr, JCB...)" 
-                           class="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition">
-                    <span class="absolute left-3 top-3 text-slate-400">🔍</span>
-                </div>
-            </div>
-
-            <!-- Тип доставки -->
-            <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1 uppercase tracking-wider">Тип доставки</label>
-                <select id="deliveryFilter" class="w-full py-2.5 px-3 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500">
-                    <option value="">Все способы доставки</option>
-                    <option value="SELF_PROPELLED">Своим ходом (автокран, вышка)</option>
-                    <option value="LOWBOY_TRAILER">Низкорамный трал (экскаваторы)</option>
-                </select>
-            </div>
-
-            <!-- Чекбокс: без оператора -->
-            <div class="flex items-center pb-2.5">
-                <label class="inline-flex items-center cursor-pointer select-none">
-                    <input type="checkbox" id="withoutOperatorFilter" class="sr-only peer">
-                    <div class="w-10 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
-                    <span class="ml-2.5 text-xs font-bold text-slate-700">Аренда без экипажа</span>
-                </label>
-            </div>
+            <h1 class="text-xl sm:text-2xl font-black text-slate-950 tracking-tight flex items-center gap-2">
+                СпецТехника в аренду
+                <span class="text-xs font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full" id="headerCountBadge">
+                    {{ equipment|length }} ед.
+                </span>
+            </h1>
         </div>
 
-        <!-- Категории (табы) -->
-        <div class="flex flex-wrap gap-2 mt-4 pt-4 border-t border-slate-100" id="categoryPills">
-            <button onclick="setCategoryFilter('')" class="category-pill active-pill px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-900 text-white" data-slug="">
-                Вся спецтехника
-            </button>
-            {% for cat in categories %}
-            <button onclick="setCategoryFilter('{{ cat.slug }}')" class="category-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition" data-slug="{{ cat.slug }}">
-                {{ cat.name }}
-            </button>
-            {% endfor %}
+        <!-- Дополнительные метрики надежности маркетплейса -->
+        <div class="flex items-center space-x-2 text-[11px]">
+            <div class="flex items-center gap-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-md font-semibold">
+                <span class="text-emerald-600">✓</span> Договор + ЭДО
+            </div>
+            <div class="flex items-center gap-1.5 bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-md font-semibold">
+                <span>🛡️</span> ЗАО «Альфа-Банк»
+            </div>
+            <div class="flex items-center gap-1.5 bg-amber-50 text-amber-900 border border-amber-200 px-2.5 py-1 rounded-md font-semibold">
+                <span>🚚</span> Доставка тралом / ходом
+            </div>
         </div>
     </div>
 
-    <!-- Сетка карточек техники -->
-    <div id="catalogGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {% for eq in equipment %}
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col equipment-card"
-             data-name="{{ eq.name|lower }}"
-             data-category="{{ eq.category.slug if eq.category else '' }}"
-             data-delivery="{{ eq.delivery_type.value if eq.delivery_type else '' }}"
-             data-without-op="{{ 'true' if eq.allow_without_operator else 'false' }}">
-            
-            <!-- Фото машины -->
-            <div class="relative h-48 bg-slate-100 flex items-center justify-center overflow-hidden">
-                {% if eq.main_image_url %}
-                <img src="{{ eq.main_image_url }}" alt="{{ eq.name }}" class="w-full h-full object-cover">
-                {% else %}
-                <div class="text-slate-300 text-5xl">🚜</div>
-                {% endif %}
+    <!-- Основной 2-колоночный рабочий каркас маркетплейса -->
+    <div class="flex flex-col lg:flex-row gap-5 items-start">
 
-                <!-- Бейджи статуса -->
-                <div class="absolute top-3 left-3 flex flex-col gap-1.5">
-                    <span class="bg-slate-900/85 backdrop-blur-sm text-white text-[11px] font-bold px-2.5 py-1 rounded-md shadow">
-                        {{ eq.category.name if eq.category else 'Спецтехника' }}
-                    </span>
-                    {% if eq.status.value == 'AVAILABLE' %}
-                    <span class="bg-emerald-600/90 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
-                        ● Доступна к заказу
-                    </span>
-                    {% elif eq.status.value == 'MAINTENANCE' %}
-                    <span class="bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
-                        🛠️ На техническом обслуживании
-                    </span>
-                    {% endif %}
+        <!-- 1. Левая колонка: Фасетные фильтры (FacetedFilterSidebar) -->
+        <aside class="w-full lg:w-64 xl:w-72 shrink-0 bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs lg:sticky lg:top-20 z-10" id="filterSidebar">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-black uppercase tracking-wider text-slate-900">Фильтры</span>
+                    <span id="activeFiltersBadge" class="hidden text-[10px] font-black bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded-full">0</span>
                 </div>
-
-                <div class="absolute top-3 right-3">
-                    {% if eq.delivery_type.value == 'LOWBOY_TRAILER' %}
-                    <span class="bg-amber-500 text-slate-950 text-[10px] font-black px-2 py-1 rounded shadow">
-                        ТРАЛ
-                    </span>
-                    {% else %}
-                    <span class="bg-blue-600 text-white text-[10px] font-black px-2 py-1 rounded shadow">
-                        СВОИМ ХОДОМ
-                    </span>
-                    {% endif %}
-                </div>
+                <button type="button" onclick="resetAllFilters()" class="text-[11px] text-slate-400 hover:text-amber-700 font-semibold transition">
+                    Сбросить
+                </button>
             </div>
 
-            <!-- Описание и характеристики -->
-            <div class="p-5 flex-grow flex flex-col justify-between">
+            <div class="space-y-4 pt-3 text-xs">
+                
+                <!-- Поиск по ключевым словам -->
                 <div>
-                    <h3 class="text-base font-bold text-slate-900 mb-1">{{ eq.name }}</h3>
-                    <p class="text-xs text-slate-500 line-clamp-2 mb-3">{{ eq.description or 'Надежная строительная машина с регулярным ТО.' }}</p>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1 uppercase tracking-wider">Поиск по модели</label>
+                    <div class="relative">
+                        <input type="text" id="searchInput" placeholder="CAT, Liebherr, кран..." 
+                               class="w-full pl-7 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 font-medium transition">
+                        <span class="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
+                        <button type="button" id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs font-bold">✕</button>
+                    </div>
+                </div>
 
-                    <!-- Спецификация -->
-                    <div class="bg-slate-50 rounded-lg p-2.5 text-xs text-slate-600 mb-4 space-y-1">
-                        {% if eq.specifications %}
-                            {% for k, v in eq.specifications.items() %}
-                                {% if k != 'maintenance_notes' and k != 'maintenance_updated_at' %}
-                                <div class="flex justify-between">
-                                    <span class="text-slate-400 capitalize">{{ k }}:</span>
-                                    <span class="font-semibold text-slate-800">{{ v }}</span>
-                                </div>
-                                {% endif %}
-                            {% endfor %}
-                        {% endif %}
-                        <div class="flex justify-between border-t border-slate-200/60 pt-1">
-                            <span class="text-slate-400">Режим управления:</span>
-                            <span class="font-semibold {% if eq.allow_without_operator %}text-amber-600{% else %}text-slate-700{% endif %}">
-                                {{ 'Без оператора / с экипажем' if eq.allow_without_operator else 'Строго с оператором' }}
+                <!-- Категории спецтехники -->
+                <div>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1.5 uppercase tracking-wider">Категория</label>
+                    <div class="space-y-1 max-h-40 overflow-y-auto pr-1">
+                        <label class="flex items-center justify-between p-1.5 rounded-md hover:bg-slate-50 cursor-pointer text-xs font-medium">
+                            <span class="flex items-center gap-2">
+                                <input type="radio" name="categoryFilter" value="" checked onchange="handleFilterChange()" class="text-amber-600 focus:ring-amber-500">
+                                <span>Все категории</span>
                             </span>
+                            <span class="text-[10px] text-slate-400 font-mono">{{ equipment|length }}</span>
+                        </label>
+                        {% for cat in categories %}
+                        <label class="flex items-center justify-between p-1.5 rounded-md hover:bg-slate-50 cursor-pointer text-xs">
+                            <span class="flex items-center gap-2">
+                                <input type="radio" name="categoryFilter" value="{{ cat.slug }}" onchange="handleFilterChange()" class="text-amber-600 focus:ring-amber-500">
+                                <span class="font-medium text-slate-800">{{ cat.name }}</span>
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Диапазон цен за смену (BYN) -->
+                <div>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1.5 uppercase tracking-wider">Цена за смену (BYN)</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <input type="number" id="priceMinInput" placeholder="от" min="0" oninput="handleFilterChange()"
+                                   class="w-full p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-amber-500">
+                        </div>
+                        <div>
+                            <input type="number" id="priceMaxInput" placeholder="до" min="0" oninput="handleFilterChange()"
+                                   class="w-full p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-amber-500">
                         </div>
                     </div>
                 </div>
 
-                <!-- Тарифы и кнопка заказа -->
-                <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <div>
-                        <div class="text-lg font-black text-slate-900">{{ "%.2f"|format(eq.price_per_shift) }} <span class="text-xs font-normal text-slate-500">BYN / смена</span></div>
-                        <div class="text-[11px] text-slate-400">Доставка: {{ "%.2f"|format(eq.delivery_price) }} BYN</div>
+                <!-- Способ доставки на стройплощадку -->
+                <div>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1 uppercase tracking-wider">Способ доставки</label>
+                    <select id="deliveryFilter" onchange="handleFilterChange()" class="w-full p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-amber-500 font-medium">
+                        <option value="">Все типы доставки</option>
+                        <option value="SELF_PROPELLED">Своим ходом (автокран, вышка)</option>
+                        <option value="LOWBOY_TRAILER">Низкорамный трал (тяжелые экскаваторы)</option>
+                    </select>
+                </div>
+
+                <!-- Чекбоксы условий аренды -->
+                <div class="space-y-2 pt-2 border-t border-slate-100">
+                    <label class="flex items-center space-x-2 cursor-pointer select-none">
+                        <input type="checkbox" id="withoutOperatorFilter" onchange="handleFilterChange()" class="rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                        <span class="text-xs font-semibold text-slate-800">Аренда без экипажа</span>
+                    </label>
+                    <label class="flex items-center space-x-2 cursor-pointer select-none">
+                        <input type="checkbox" id="onlyAvailableFilter" onchange="handleFilterChange()" class="rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                        <span class="text-xs font-semibold text-slate-800">Только свободные сейчас</span>
+                    </label>
+                </div>
+
+                <!-- Кнопка применения фильтра -->
+                <button type="button" onclick="applyAndScroll()" id="applyFiltersBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 rounded-lg text-xs shadow-xs transition">
+                    Показать предложения
+                </button>
+            </div>
+        </aside>
+
+        <!-- 2. Правая колонка: Каталог, Активные фильтры и Переключатель вида -->
+        <div class="flex-grow w-full min-w-0">
+
+            <!-- Полоса активных фильтров (Active Filter Chips) -->
+            <div id="activeChipsContainer" class="flex flex-wrap items-center gap-1.5 mb-3 hidden">
+                <span class="text-[11px] text-slate-400 font-semibold mr-1">Применено:</span>
+                <div id="activeChipsList" class="flex flex-wrap gap-1.5"></div>
+                <button type="button" onclick="resetAllFilters()" class="text-[11px] text-amber-700 hover:underline font-bold ml-1">
+                    Очистить всё
+                </button>
+            </div>
+
+            <!-- Панель управления каталогом (ViewModeSwitcher + Сортировка) -->
+            <div class="bg-white border border-slate-200 rounded-xl p-2.5 mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
+                <div class="text-slate-600 font-medium">
+                    Найдено <span id="filteredCountEl" class="font-black text-slate-950">{{ equipment|length }}</span> <span id="filteredCountPlural">единиц спецтехники</span>
+                </div>
+
+                <div class="flex items-center justify-between sm:justify-end gap-3">
+                    <!-- Сортировка -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-slate-500 font-medium">Сортировка:</span>
+                        <select id="sortSelect" onchange="applySorting()" class="py-1 px-2 bg-slate-50 border border-slate-200 rounded-md text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer">
+                            <option value="default">По умолчанию</option>
+                            <option value="price_asc">Сначала дешевле (смена)</option>
+                            <option value="price_desc">Сначала дороже</option>
+                            <option value="name_asc">По наименованию</option>
+                        </select>
                     </div>
-                    {% if eq.status.value == 'AVAILABLE' %}
-                    <button onclick="openBookingModal({{ eq.id }}, '{{ eq.name }}', {{ eq.price_per_shift }}, {{ eq.delivery_price }}, {{ 'true' if eq.allow_without_operator else 'false' }}, '{{ eq.delivery_type.value }}', '{{ eq.operator_required_doc or '' }}')"
-                            class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-xs shadow-md shadow-amber-500/20 transition">
-                        Арендовать
-                    </button>
-                    {% else %}
-                    <span class="text-xs font-bold text-rose-500 bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-200">
-                        В ремонте
-                    </span>
-                    {% endif %}
+
+                    <!-- Переключатель: Сетка vs Список (Grid vs Dense List) -->
+                    <div class="flex items-center p-0.5 bg-slate-100 rounded-md border border-slate-200">
+                        <button type="button" id="gridModeBtn" onclick="setViewMode('grid')" title="Отображать плиткой" class="p-1 rounded bg-white text-slate-900 shadow-2xs">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                        </button>
+                        <button type="button" id="listModeBtn" onclick="setViewMode('list')" title="Отображать компактным списком" class="p-1 rounded text-slate-500 hover:text-slate-900">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                        </button>
+                    </div>
                 </div>
             </div>
+
+            <!-- Сетка / Список техники (High-Density Equipment Container) -->
+            <div id="equipmentContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {% for eq in equipment %}
+                {% set img_list = eq.images if (eq.images and eq.images|length > 0) else ([eq.main_image_url] if eq.main_image_url else []) %}
+                <article class="equipment-card bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-slate-300 hover:shadow-sm transition-all overflow-hidden flex flex-col group relative"
+                         data-id="{{ eq.id }}"
+                         data-name="{{ eq.name|lower }}"
+                         data-display-name="{{ eq.name }}"
+                         data-category="{{ eq.category.slug if eq.category else '' }}"
+                         data-price="{{ eq.price_per_shift }}"
+                         data-delivery-price="{{ eq.delivery_price }}"
+                         data-delivery="{{ eq.delivery_type.value if eq.delivery_type else '' }}"
+                         data-without-op="{{ 'true' if eq.allow_without_operator else 'false' }}"
+                         data-status="{{ eq.status.value }}"
+                         data-required-doc="{{ eq.operator_required_doc or '' }}">
+
+                    <!-- Фото машины со скраббингом ракурсов (Multi-angle Image Scrub) с нативной ссылкой <a> -->
+                    <a href="/catalog?selected={{ eq.id }}"
+                       onclick="handleCardLinkClick(event, {{ eq.id }})"
+                       class="relative h-44 bg-slate-100 flex items-center justify-center overflow-hidden cursor-pointer select-none scrub-container block"
+                       data-images='{{ img_list|tojson }}'
+                       onmousemove="handleScrubMove(event, this)"
+                       onmouseleave="handleScrubLeave(this)"
+                       ontouchstart="handleTouchStart(event, this)"
+                       ontouchmove="handleTouchMove(event, this)">
+
+                        <!-- Сегментированная полоса индикации ракурсов -->
+                        {% if img_list|length > 1 %}
+                        <div class="absolute top-1.5 inset-x-2 z-20 flex gap-1 pointer-events-none opacity-90 scrub-bars">
+                            {% for img in img_list %}
+                            <div class="scrub-seg h-0.5 flex-1 {% if loop.first %}bg-white shadow-xs{% else %}bg-white/40 shadow-xs{% endif %} rounded-full transition-colors"></div>
+                            {% endfor %}
+                        </div>
+                        <span class="absolute bottom-1.5 right-1.5 sm:hidden bg-slate-900/80 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded scrub-mobile-counter">1/{{ img_list|length }}</span>
+                        {% endif %}
+
+                        <!-- Основное изображение с fallback на легкий SVG -->
+                        <img src="{{ img_list[0] if (img_list and img_list|length > 0) else 'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'300\' height=\'200\' viewBox=\'0 0 300 200\' fill=\'%23f1f5f9\'><rect width=\'300\' height=\'200\' fill=\'%23f1f5f9\'/><text x=\'50%\' y=\'50%\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%2394a3b8\' font-family=\'sans-serif\' font-size=\'14\'>Спецтехника</text></svg>' }}"
+                             alt="{{ eq.name }}"
+                             onerror="this.src=PLACEHOLDER_SVG; this.onerror=null;"
+                             class="scrub-img w-full h-full object-cover group-hover:scale-102 transition duration-300">
+
+                        <!-- Статусные бейджи высокой контрастности (без избыточных backdrop-blur на карточке) -->
+                        <div class="absolute bottom-2 left-2 flex flex-wrap gap-1 z-10">
+                            <span class="bg-slate-900/90 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs">
+                                {{ eq.category.name if eq.category else 'Спецтехника' }}
+                            </span>
+                            {% if eq.status.value == 'AVAILABLE' %}
+                            <span class="bg-emerald-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs">
+                                ● В наличии
+                            </span>
+                            {% elif eq.status.value == 'MAINTENANCE' %}
+                            <span class="bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs">
+                                🛠️ На ТО
+                            </span>
+                            {% endif %}
+                        </div>
+
+                        <!-- Бейдж доставки -->
+                        <div class="absolute top-3 right-2 z-10">
+                            {% if eq.delivery_type.value == 'LOWBOY_TRAILER' %}
+                            <span class="bg-amber-500 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded shadow-xs uppercase">
+                                ТРАЛ
+                            </span>
+                            {% else %}
+                            <span class="bg-blue-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded shadow-xs uppercase">
+                                СВОИМ ХОДОМ
+                            </span>
+                            {% endif %}
+                        </div>
+                    </a>
+
+                    <!-- Описание и технические характеристики -->
+                    <div class="p-3 flex-grow flex flex-col justify-between">
+                        <div>
+                            <!-- Заголовок с нативным анкором для клика и открытия в новой вкладке -->
+                            <h3 class="text-sm font-bold text-slate-900 leading-snug hover:text-amber-700 transition">
+                                <a href="/catalog?selected={{ eq.id }}" onclick="handleCardLinkClick(event, {{ eq.id }})">
+                                    {{ eq.name }}
+                                </a>
+                            </h3>
+
+                            <p class="text-[11px] text-slate-500 line-clamp-2 mt-1 mb-2 leading-relaxed">
+                                {{ eq.description or 'Профессиональная строительная машина с регулярным ТО и полным комплектом документов.' }}
+                            </p>
+
+                            <!-- Компактная плашка спецификаций (High-density specs) -->
+                            <div class="bg-slate-50 rounded-lg p-2 text-[11px] text-slate-600 space-y-1 mb-2.5 border border-slate-100">
+                                {% if eq.specifications %}
+                                    <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
+                                        {% for k, v in eq.specifications.items() %}
+                                            {% if k != 'maintenance_notes' and k != 'maintenance_updated_at' and loop.index <= 4 %}
+                                            <div class="truncate">
+                                                <span class="text-slate-400 capitalize text-[10px]">{{ k }}:</span>
+                                                <span class="font-semibold text-slate-800 text-[11px]">{{ v }}</span>
+                                            </div>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                                <div class="flex items-center justify-between pt-1 border-t border-slate-200/60 text-[10px]">
+                                    <span class="text-slate-400">Управление:</span>
+                                    <span class="font-bold {% if eq.allow_without_operator %}text-amber-700{% else %}text-slate-700{% endif %}">
+                                        {{ 'Без машиниста / с экипажем' if eq.allow_without_operator else 'Строго с машинистом' }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Нижняя часть карточки: Цены, телефон и бронирование -->
+                        <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <div>
+                                <div class="text-base font-black text-slate-950 tracking-tight leading-tight">
+                                    {{ "%.2f"|format(eq.price_per_shift) }} <span class="text-[11px] font-normal text-slate-500">BYN/см</span>
+                                </div>
+                                <div class="text-[10px] text-slate-400">
+                                    Доставка: {{ "%.2f"|format(eq.delivery_price) }} BYN
+                                </div>
+                            </div>
+
+                            <div class="flex items-center space-x-1.5">
+                                <button type="button" onclick="revealCardPhone(this)" class="card-phone-btn px-2 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:border-slate-400 font-mono text-[11px] font-bold transition flex items-center gap-1" title="Позвонить диспетчеру">
+                                    <span>📞</span>
+                                    <span class="phone-text">+375 17 ••-••</span>
+                                </button>
+                                {% if eq.status.value == 'AVAILABLE' %}
+                                <button type="button" onclick="openBookingModal({{ eq.id }}, '{{ eq.name }}', {{ eq.price_per_shift }}, {{ eq.delivery_price }}, {{ 'true' if eq.allow_without_operator else 'false' }}, '{{ eq.delivery_type.value }}', '{{ eq.operator_required_doc or '' }}')"
+                                        class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3.5 py-1.5 rounded-lg text-xs shadow-xs transition active:scale-98">
+                                    Арендовать
+                                </button>
+                                {% else %}
+                                <span class="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-1 rounded-md border border-rose-200">
+                                    В ремонте
+                                </span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+
+            <!-- Состояние пустого поиска -->
+            <div id="noResultsBlock" class="hidden p-8 text-center bg-white rounded-xl border border-slate-200 my-4">
+                <div class="text-3xl mb-2 text-slate-300">🔍</div>
+                <h3 class="text-sm font-bold text-slate-800">По выбранным параметрам техника не найдена</h3>
+                <p class="text-xs text-slate-500 mt-1 mb-3">Попробуйте изменить ценовой диапазон или сбросить фильтры поиска.</p>
+                <button type="button" onclick="resetAllFilters()" class="bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-lg">
+                    Сбросить фильтры
+                </button>
+            </div>
+
         </div>
-        {% endfor %}
+
     </div>
 
 </div>
 
-<!-- Модальное окно оформления заявки и калькулятора -->
-<div id="bookingModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto border border-slate-200 p-6">
-        <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+<!-- Модальное окно оформления заявки и онлайн-калькулятора (High-Density Booking Modal) -->
+<div id="bookingModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-slate-200 p-5 text-xs">
+        
+        <!-- Заголовок модального окна -->
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
-                <span class="text-xs font-bold text-amber-600 uppercase tracking-wider">Калькулятор и заявка на аренду</span>
-                <h3 id="modalEquipName" class="text-lg font-extrabold text-slate-900 mt-0.5">Спецтехника</h3>
+                <span class="text-[10px] font-black text-amber-600 uppercase tracking-wider">Калькулятор и заявка на аренду</span>
+                <h3 id="modalEquipName" class="text-base font-black text-slate-950 mt-0.5">Спецтехника</h3>
             </div>
-            <button onclick="closeBookingModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">✕</button>
+            <button onclick="closeBookingModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold p-1">✕</button>
         </div>
 
-        <form id="bookingForm" onsubmit="submitBooking(event)" class="mt-4 space-y-4 text-xs">
+        <form id="bookingForm" onsubmit="submitBooking(event)" class="mt-3.5 space-y-3.5">
             <input type="hidden" id="modalEquipId">
             <input type="hidden" id="modalPricePerShift">
             <input type="hidden" id="modalDeliveryPrice">
             <input type="hidden" id="modalDeliveryType">
 
             <!-- Даты аренды -->
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-2 gap-2.5">
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">Дата начала аренды *</label>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Дата начала аренды *</label>
                     <input type="date" id="modalStartDate" required onchange="recalculateEstimate()"
-                           class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                           class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:ring-1 focus:ring-amber-500">
                 </div>
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">Дата окончания аренды *</label>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Дата окончания аренды *</label>
                     <input type="date" id="modalEndDate" required onchange="recalculateEstimate()"
-                           class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                           class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:ring-1 focus:ring-amber-500">
                 </div>
             </div>
 
             <!-- Время подачи техники -->
             <div>
-                <label class="block font-bold text-slate-700 mb-1">Время подачи на объект (к началу смены) *</label>
+                <label class="block font-bold text-slate-700 text-[11px] mb-1">Время подачи на объект (к началу смены) *</label>
                 <input type="time" id="modalDeliveryTime" value="08:30" required
-                       class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                       class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:ring-1 focus:ring-amber-500">
             </div>
 
             <!-- Адрес строительного объекта -->
             <div>
-                <label class="block font-bold text-slate-700 mb-1">Точный адрес стройплощадки в Минске / районе *</label>
-                <input type="text" id="modalSiteAddress" placeholder="г. Минск, пр-т Победителей, 84 (строящийся ТЦ)" required
-                       class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                <label class="block font-bold text-slate-700 text-[11px] mb-1">Точный адрес стройплощадки в Минске / районе *</label>
+                <input type="text" id="modalSiteAddress" placeholder="г. Минск, пр-т Победителей, 84" required
+                       class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:ring-1 focus:ring-amber-500">
             </div>
 
             <!-- Контактное лицо на объекте -->
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-2 gap-2.5">
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">ФИО контактного лица / прораба *</label>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1">ФИО прораба / контакта *</label>
                     <input type="text" id="modalContactName" placeholder="Ковалев А.С." required
-                           class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                           class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:ring-1 focus:ring-amber-500">
                 </div>
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">Телефон на объекте (+375) *</label>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Телефон на объекте (+375) *</label>
                     <input type="text" id="modalContactPhone" placeholder="+375293334455" required
-                           class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                           class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:ring-1 focus:ring-amber-500">
                 </div>
             </div>
 
-            <!-- Блок: Аренда без оператора -->
-            <div id="withoutOperatorBlock" class="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2 hidden">
-                <label class="inline-flex items-center cursor-pointer select-none">
-                    <input type="checkbox" id="modalWithoutOp" onchange="toggleLicenseUpload(this.checked)" class="sr-only peer">
-                    <div class="w-8 h-5 bg-amber-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-amber-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-600"></div>
-                    <span class="ml-2 font-bold text-amber-900">Арендовать БЕЗ штатного оператора</span>
+            <!-- Блок: Аренда без машиниста / экипажа -->
+            <div id="withoutOperatorBlock" class="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2 hidden">
+                <label class="flex items-center space-x-2 cursor-pointer select-none">
+                    <input type="checkbox" id="modalWithoutOp" onchange="toggleLicenseUpload(this.checked)" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500">
+                    <span class="font-bold text-amber-950 text-xs">Арендовать БЕЗ штатного оператора</span>
                 </label>
-                <p id="operatorDocReq" class="text-[11px] text-amber-700"></p>
+                <p id="operatorDocReq" class="text-[11px] text-amber-800 leading-tight"></p>
 
-                <!-- Загрузка квалификационного удостоверения сразу при заказе -->
+                <!-- Загрузка квалификационного удостоверения сразу при бронировании -->
                 <div id="licenseUploadField" class="hidden pt-2 border-t border-amber-200/80">
-                    <label class="block font-bold text-amber-950 mb-1">Прикрепить фото / скан удостоверения машиниста (.pdf, .jpg, .png) *</label>
+                    <label class="block font-bold text-amber-950 text-[11px] mb-1">Прикрепить скан / фото удостоверения машиниста (.pdf, .jpg) *</label>
                     <input type="file" id="modalLicenseFile" accept=".pdf,.jpg,.jpeg,.png,.webp"
-                           class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-amber-600 file:text-white hover:file:bg-amber-700">
-                    <p class="text-[10px] text-amber-800 mt-1">Документ будет рассмотрен и верифицирован менеджером перед выпуском техники.</p>
+                           class="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-bold file:bg-amber-600 file:text-white hover:file:bg-amber-700 cursor-pointer">
+                    <p class="text-[10px] text-amber-800 mt-1">Документ проверяется диспетчером перед согласованием заявки.</p>
                 </div>
             </div>
 
-            <!-- Расчет сметы (онлайн-калькулятор) -->
-            <div class="bg-slate-900 text-white rounded-xl p-4 space-y-1.5 shadow-inner">
-                <div class="flex justify-between text-slate-300">
+            <!-- Расчёт сметы аренды (Онлайн-калькулятор) -->
+            <div class="bg-slate-900 text-white rounded-xl p-3.5 space-y-1.5 shadow-inner">
+                <div class="flex justify-between text-slate-300 text-xs">
                     <span>Смен работы (по 8 часов):</span>
                     <span id="calcShiftsCount" class="font-bold text-white">0</span>
                 </div>
-                <div class="flex justify-between text-slate-300">
+                <div class="flex justify-between text-slate-300 text-xs">
                     <span>Стоимость работы техники:</span>
                     <span id="calcShiftsCost" class="font-bold text-white">0.00 BYN</span>
                 </div>
-                <div class="flex justify-between text-slate-300">
+                <div class="flex justify-between text-slate-300 text-xs">
                     <span>Стоимость подачи/доставки:</span>
                     <span id="calcDeliveryCost" class="font-bold text-white">0.00 BYN</span>
                 </div>
                 <div class="flex justify-between text-amber-400 pt-2 border-t border-slate-800 text-sm font-black">
-                    <span>ИТОГО К ОПЛАТЕ (с НДС 20%):</span>
+                    <span>ИТОГО К ОПЛАТЕ:</span>
                     <span id="calcTotalCost">0.00 BYN</span>
                 </div>
                 <div class="text-[10px] text-slate-400 text-right">Включая НДС 20%: <span id="calcVatAmount">0.00 BYN</span></div>
             </div>
 
-            <!-- Кнопки -->
-            <div class="flex justify-end space-x-2 pt-2">
-                <button type="button" onclick="closeBookingModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50">
+            <!-- Кнопки отправки -->
+            <div class="flex justify-end space-x-2 pt-1">
+                <button type="button" onclick="closeBookingModal()" class="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 text-xs">
                     Отмена
                 </button>
-                <button type="submit" id="submitOrderBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-6 py-2.5 rounded-xl shadow-lg shadow-amber-500/30 transition">
+                <button type="submit" id="submitOrderBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-5 py-2 rounded-lg shadow-xs transition text-xs">
                     Подтвердить и отправить заявку
                 </button>
             </div>
         </form>
     </div>
 </div>
+
+<!-- Sticky Mobile Action Bar (Классифайд-режим для мобильных устройств) -->
+<aside class="fixed bottom-0 inset-x-0 sm:hidden z-40 bg-white/95 border-t border-slate-200 p-2.5 shadow-lg pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+    <div class="flex items-center gap-2">
+        <button type="button" onclick="document.getElementById('filterSidebar').scrollIntoView({ behavior: 'smooth' })" class="flex-1 h-10 px-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition active:scale-98">
+            <span>⚙️ Фильтры</span>
+            <span id="mobileActiveFiltersBadge" class="hidden min-w-[18px] h-4 px-1 bg-amber-500 text-slate-950 text-[10px] font-black rounded-full flex items-center justify-center">0</span>
+        </button>
+        <div class="flex-1 h-10 px-3 bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[11px] rounded-lg flex items-center justify-center text-center">
+            <span id="mobileListingCount">{{ equipment|length }} ед.</span>
+        </div>
+        <button type="button" onclick="revealMobilePhone()" id="mobilePhoneBtn" class="flex-1 h-10 px-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] rounded-lg flex items-center justify-center gap-1 shadow-xs transition active:scale-98">
+            <span>📞</span>
+            <span id="mobilePhoneText">+375 17 ••-••</span>
+        </button>
+    </div>
+</aside>
+
 {% endblock %}
 
 {% block scripts %}
 <script>
-    let currentCategory = '';
+    let currentViewMode = 'grid';
+    const PLACEHOLDER_SVG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='200' viewBox='0 0 300 200' fill='%23f1f5f9'><rect width='300' height='200' fill='%23f1f5f9'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%2394a3b8' font-family='sans-serif' font-size='14'>Спецтехника</text></svg>";
 
-    // Фильтрация карточек
+    // Helper: extract image URLs safely from data-images
+    function getCardImages(container) {
+        try {
+            const raw = container.getAttribute('data-images');
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    // 1. Image Scrubbing handler (Multi-angle preview on hover & touch)
+    function handleScrubMove(e, container) {
+        const images = getCardImages(container);
+        if (!images || images.length <= 1) return;
+        const segs = container.querySelectorAll('.scrub-seg');
+        const imgEl = container.querySelector('.scrub-img');
+        const counterEl = container.querySelector('.scrub-mobile-counter');
+
+        const rect = container.getBoundingClientRect();
+        const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0);
+        const x = clientX - rect.left;
+        const fraction = Math.max(0, Math.min(0.999, x / rect.width));
+        const index = Math.floor(fraction * images.length);
+
+        if (imgEl && images[index] && imgEl.getAttribute('src') !== images[index]) {
+            imgEl.src = images[index];
+        }
+        if (counterEl) {
+            counterEl.textContent = `${index + 1}/${images.length}`;
+        }
+        if (segs && segs.length > 0) {
+            segs.forEach((seg, i) => {
+                seg.className = i === index
+                    ? 'scrub-seg h-0.5 flex-1 bg-white shadow-xs rounded-full transition-colors'
+                    : 'scrub-seg h-0.5 flex-1 bg-white/40 shadow-xs rounded-full transition-colors';
+            });
+        }
+    }
+
+    function handleScrubLeave(container) {
+        const images = getCardImages(container);
+        const segs = container.querySelectorAll('.scrub-seg');
+        const imgEl = container.querySelector('.scrub-img');
+        const counterEl = container.querySelector('.scrub-mobile-counter');
+
+        if (images && images.length > 0 && imgEl && imgEl.getAttribute('src') !== images[0]) {
+            imgEl.src = images[0];
+        }
+        if (counterEl && images.length > 0) {
+            counterEl.textContent = `1/${images.length}`;
+        }
+        if (segs && segs.length > 0) {
+            segs.forEach((seg, i) => {
+                seg.className = i === 0
+                    ? 'scrub-seg h-0.5 flex-1 bg-white shadow-xs rounded-full transition-colors'
+                    : 'scrub-seg h-0.5 flex-1 bg-white/40 shadow-xs rounded-full transition-colors';
+            });
+        }
+    }
+
+    function handleTouchStart(e, container) {
+        if (e.touches && e.touches.length > 0) {
+            handleScrubMove(e.touches[0], container);
+        }
+    }
+
+    function handleTouchMove(e, container) {
+        if (e.touches && e.touches.length > 0) {
+            handleScrubMove(e.touches[0], container);
+        }
+    }
+
+    // Card link click: open tab on meta/ctrl/middle click, or trigger booking in-place on left click
+    function handleCardLinkClick(e, eqId) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) {
+            return;
+        }
+        e.preventDefault();
+        triggerBookingFromCard(eqId);
+    }
+
+    // High-conversion "Показать телефон" reveals full number
+    function revealCardPhone(btn) {
+        const textEl = btn.querySelector('.phone-text');
+        if (!textEl) return;
+        const isRevealed = btn.getAttribute('data-revealed') === 'true';
+        if (!isRevealed) {
+            textEl.textContent = '+375 (17) 388-44-22';
+            btn.setAttribute('data-revealed', 'true');
+            btn.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-300');
+            showToast('Номер диспетчерской скопирован в буфер', 'info');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText('+375173884422').catch(() => {});
+            }
+        } else {
+            window.location.href = 'tel:+375173884422';
+        }
+    }
+
+    function revealMobilePhone() {
+        const textEl = document.getElementById('mobilePhoneText');
+        const btn = document.getElementById('mobilePhoneBtn');
+        if (!textEl || !btn) return;
+        const isRevealed = btn.getAttribute('data-revealed') === 'true';
+        if (!isRevealed) {
+            textEl.textContent = '+375 17 388-44-22';
+            btn.setAttribute('data-revealed', 'true');
+            showToast('Телефон диспетчера: +375 17 388-44-22', 'info');
+        } else {
+            window.location.href = 'tel:+375173884422';
+        }
+    }
+
+    // 2. View Mode Switcher (Grid vs Dense List)
+    function setViewMode(mode) {
+        currentViewMode = mode;
+        const container = document.getElementById('equipmentContainer');
+        const gridBtn = document.getElementById('gridModeBtn');
+        const listBtn = document.getElementById('listModeBtn');
+
+        if (mode === 'list') {
+            container.className = 'flex flex-col gap-2.5';
+            gridBtn.className = 'p-1 rounded text-slate-500 hover:text-slate-900';
+            listBtn.className = 'p-1 rounded bg-white text-slate-900 shadow-2xs';
+
+            // Режим списка для карточек
+            document.querySelectorAll('.equipment-card').forEach(card => {
+                card.className = 'equipment-card bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-slate-300 transition flex flex-col sm:flex-row overflow-hidden group';
+                const scrub = card.querySelector('.scrub-container');
+                if (scrub) {
+                    scrub.className = 'relative w-full sm:w-56 h-40 sm:h-auto shrink-0 bg-slate-100 flex items-center justify-center overflow-hidden cursor-pointer select-none scrub-container';
+                }
+            });
+        } else {
+            container.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3';
+            gridBtn.className = 'p-1 rounded bg-white text-slate-900 shadow-2xs';
+            listBtn.className = 'p-1 rounded text-slate-500 hover:text-slate-900';
+
+            document.querySelectorAll('.equipment-card').forEach(card => {
+                card.className = 'equipment-card bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-slate-300 hover:shadow-sm transition-all overflow-hidden flex flex-col group relative';
+                const scrub = card.querySelector('.scrub-container');
+                if (scrub) {
+                    scrub.className = 'relative h-44 bg-slate-100 flex items-center justify-center overflow-hidden cursor-pointer select-none scrub-container';
+                }
+            });
+        }
+
+        // Сохраняем в URL
+        updateURLParams();
+    }
+
+    // 3. Faceted Filter & Active Chips State
+    function handleFilterChange() {
+        applyFilters();
+        updateActiveChips();
+        updateURLParams();
+    }
+
     function applyFilters() {
-        const query = document.getElementById('searchInput').value.toLowerCase().trim();
+        const query = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+        const selectedCat = document.querySelector('input[name="categoryFilter"]:checked')?.value || '';
+        const minPrice = parseFloat(document.getElementById('priceMinInput').value) || 0;
+        const maxPrice = parseFloat(document.getElementById('priceMaxInput').value) || 0;
         const delivery = document.getElementById('deliveryFilter').value;
         const withoutOpOnly = document.getElementById('withoutOperatorFilter').checked;
+        const onlyAvail = document.getElementById('onlyAvailableFilter').checked;
 
+        // Показывать/скрывать крестик поиска
+        const clearBtn = document.getElementById('clearSearchBtn');
+        if (clearBtn) clearBtn.classList.toggle('hidden', !query);
+
+        let visibleCount = 0;
         const cards = document.querySelectorAll('.equipment-card');
+
         cards.forEach(card => {
             const name = card.getAttribute('data-name');
             const cat = card.getAttribute('data-category');
+            const price = parseFloat(card.getAttribute('data-price')) || 0;
             const deliv = card.getAttribute('data-delivery');
             const withoutOp = card.getAttribute('data-without-op') === 'true';
+            const status = card.getAttribute('data-status');
 
             let show = true;
             if (query && !name.includes(query)) show = false;
-            if (currentCategory && cat !== currentCategory) show = false;
+            if (selectedCat && cat !== selectedCat) show = false;
+            if (minPrice > 0 && price < minPrice) show = false;
+            if (maxPrice > 0 && price > maxPrice) show = false;
             if (delivery && deliv !== delivery) show = false;
             if (withoutOpOnly && !withoutOp) show = false;
+            if (onlyAvail && status !== 'AVAILABLE') show = false;
 
-            card.style.display = show ? 'flex' : 'none';
+            card.style.display = show ? (currentViewMode === 'list' ? 'flex' : 'flex') : 'none';
+            if (show) visibleCount++;
         });
+
+        // Обновление счетчиков
+        const filteredCountEl = document.getElementById('filteredCountEl');
+        if (filteredCountEl) filteredCountEl.textContent = visibleCount;
+        const filteredCountPlural = document.getElementById('filteredCountPlural');
+        if (filteredCountPlural) filteredCountPlural.textContent = getPluralWord(visibleCount, 'единица спецтехники', 'единицы спецтехники', 'единиц спецтехники');
+        const mobileCountEl = document.getElementById('mobileListingCount');
+        if (mobileCountEl) mobileCountEl.textContent = `${visibleCount} ед.`;
+        
+        const noResults = document.getElementById('noResultsBlock');
+        if (noResults) noResults.classList.toggle('hidden', visibleCount > 0);
+
+        const applyBtn = document.getElementById('applyFiltersBtn');
+        if (applyBtn) {
+            applyBtn.textContent = `Показать (${visibleCount} ${getPluralWord(visibleCount, 'предложение', 'предложения', 'предложений')})`;
+        }
     }
 
-    function setCategoryFilter(slug) {
-        currentCategory = slug;
-        document.querySelectorAll('.category-pill').forEach(btn => {
-            if (btn.getAttribute('data-slug') === slug) {
-                btn.className = 'category-pill active-pill px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-900 text-white';
-            } else {
-                btn.className = 'category-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition';
+    function updateActiveChips() {
+        const query = document.getElementById('searchInput').value.trim();
+        const selectedCatEl = document.querySelector('input[name="categoryFilter"]:checked');
+        const selectedCat = selectedCatEl?.value || '';
+        const minPrice = document.getElementById('priceMinInput').value;
+        const maxPrice = document.getElementById('priceMaxInput').value;
+        const delivery = document.getElementById('deliveryFilter').value;
+        const withoutOpOnly = document.getElementById('withoutOperatorFilter').checked;
+        const onlyAvail = document.getElementById('onlyAvailableFilter').checked;
+
+        const chips = [];
+
+        if (query) {
+            chips.push({ label: `Поиск: "${query}"`, onRemove: "clearSearch()" });
+        }
+        if (selectedCat) {
+            const catLabel = selectedCatEl.closest('label')?.querySelector('span > span')?.textContent || selectedCat;
+            chips.push({ label: `Категория: ${catLabel}`, onRemove: "resetCategory()" });
+        }
+        if (minPrice || maxPrice) {
+            const pLabel = `Цена: ${minPrice ? 'от ' + minPrice : ''} ${maxPrice ? 'до ' + maxPrice : ''} BYN`;
+            chips.push({ label: pLabel, onRemove: "resetPrice()" });
+        }
+        if (delivery) {
+            const delivText = delivery === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом';
+            chips.push({ label: `Доставка: ${delivText}`, onRemove: "resetDelivery()" });
+        }
+        if (withoutOpOnly) {
+            chips.push({ label: "Без экипажа", onRemove: "toggleWithoutOp(false)" });
+        }
+        if (onlyAvail) {
+            chips.push({ label: "Только в наличии", onRemove: "toggleOnlyAvail(false)" });
+        }
+
+        const container = document.getElementById('activeChipsContainer');
+        const list = document.getElementById('activeChipsList');
+        const badge = document.getElementById('activeFiltersBadge');
+        const mobileBadge = document.getElementById('mobileActiveFiltersBadge');
+
+        if (chips.length > 0) {
+            container.classList.remove('hidden');
+            badge.classList.remove('hidden');
+            badge.textContent = chips.length;
+            if (mobileBadge) {
+                mobileBadge.classList.remove('hidden');
+                mobileBadge.textContent = chips.length;
             }
-        });
-        applyFilters();
+            list.innerHTML = chips.map(c => `
+                <span class="inline-flex items-center gap-1 bg-amber-50 text-amber-950 border border-amber-200 text-[11px] font-semibold px-2 py-0.5 rounded-md">
+                    ${c.label}
+                    <button type="button" onclick="${c.onRemove}" class="text-amber-700 hover:text-amber-950 font-bold ml-1">✕</button>
+                </span>
+            `).join('');
+        } else {
+            container.classList.add('hidden');
+            badge.classList.add('hidden');
+            badge.textContent = '0';
+            if (mobileBadge) {
+                mobileBadge.classList.add('hidden');
+                mobileBadge.textContent = '0';
+            }
+        }
     }
 
-    document.getElementById('searchInput').addEventListener('input', applyFilters);
-    document.getElementById('deliveryFilter').addEventListener('change', applyFilters);
-    document.getElementById('withoutOperatorFilter').addEventListener('change', applyFilters);
+    function clearSearch() {
+        document.getElementById('searchInput').value = '';
+        handleFilterChange();
+    }
 
-    // Модальное окно бронирования
+    function resetCategory() {
+        const allRadio = document.querySelector('input[name="categoryFilter"][value=""]');
+        if (allRadio) allRadio.checked = true;
+        handleFilterChange();
+    }
+
+    function resetPrice() {
+        document.getElementById('priceMinInput').value = '';
+        document.getElementById('priceMaxInput').value = '';
+        handleFilterChange();
+    }
+
+    function resetDelivery() {
+        document.getElementById('deliveryFilter').value = '';
+        handleFilterChange();
+    }
+
+    function toggleWithoutOp(val) {
+        document.getElementById('withoutOperatorFilter').checked = val;
+        handleFilterChange();
+    }
+
+    function toggleOnlyAvail(val) {
+        document.getElementById('onlyAvailableFilter').checked = val;
+        handleFilterChange();
+    }
+
+    function resetAllFilters() {
+        document.getElementById('searchInput').value = '';
+        const allRadio = document.querySelector('input[name="categoryFilter"][value=""]');
+        if (allRadio) allRadio.checked = true;
+        document.getElementById('priceMinInput').value = '';
+        document.getElementById('priceMaxInput').value = '';
+        document.getElementById('deliveryFilter').value = '';
+        document.getElementById('withoutOperatorFilter').checked = false;
+        document.getElementById('onlyAvailableFilter').checked = false;
+        document.getElementById('sortSelect').value = 'default';
+        handleFilterChange();
+    }
+
+    function applyAndScroll() {
+        applyFilters();
+        if (window.innerWidth < 1024) {
+            document.getElementById('equipmentContainer')?.scrollIntoView({ behavior: 'smooth' });
+        }
+    }
+
+    // 4. Сортировка
+    function applySorting() {
+        const sortMode = document.getElementById('sortSelect').value;
+        const container = document.getElementById('equipmentContainer');
+        const cards = Array.from(container.querySelectorAll('.equipment-card'));
+
+        cards.sort((a, b) => {
+            const priceA = parseFloat(a.getAttribute('data-price')) || 0;
+            const priceB = parseFloat(b.getAttribute('data-price')) || 0;
+            const nameA = a.getAttribute('data-display-name') || '';
+            const nameB = b.getAttribute('data-display-name') || '';
+
+            if (sortMode === 'price_asc') return priceA - priceB;
+            if (sortMode === 'price_desc') return priceB - priceA;
+            if (sortMode === 'name_asc') return nameA.localeCompare(nameB, 'ru');
+            return 0; // default order
+        });
+
+        cards.forEach(c => container.appendChild(c));
+        updateURLParams();
+    }
+
+    // 5. Синхронизация с URL (URLSearchParams)
+    function updateURLParams() {
+        const params = new URLSearchParams();
+        const query = document.getElementById('searchInput').value.trim();
+        const cat = document.querySelector('input[name="categoryFilter"]:checked')?.value;
+        const minPrice = document.getElementById('priceMinInput').value;
+        const maxPrice = document.getElementById('priceMaxInput').value;
+        const delivery = document.getElementById('deliveryFilter').value;
+        const withoutOp = document.getElementById('withoutOperatorFilter').checked;
+        const sort = document.getElementById('sortSelect').value;
+
+        if (query) params.set('q', query);
+        if (cat) params.set('cat', cat);
+        if (minPrice) params.set('price_min', minPrice);
+        if (maxPrice) params.set('price_max', maxPrice);
+        if (delivery) params.set('delivery', delivery);
+        if (withoutOp) params.set('without_op', '1');
+        if (sort !== 'default') params.set('sort', sort);
+        if (currentViewMode !== 'grid') params.set('view', currentViewMode);
+
+        const newUrl = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`;
+        window.history.replaceState({}, '', newUrl);
+    }
+
+    function restoreFromURL() {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('q')) document.getElementById('searchInput').value = params.get('q');
+        if (params.has('cat')) {
+            const rad = document.querySelector(`input[name="categoryFilter"][value="${params.get('cat')}"]`);
+            if (rad) rad.checked = true;
+        }
+        if (params.has('price_min')) document.getElementById('priceMinInput').value = params.get('price_min');
+        if (params.has('price_max')) document.getElementById('priceMaxInput').value = params.get('price_max');
+        if (params.has('delivery')) document.getElementById('deliveryFilter').value = params.get('delivery');
+        if (params.get('without_op') === '1') document.getElementById('withoutOperatorFilter').checked = true;
+        if (params.has('sort')) document.getElementById('sortSelect').value = params.get('sort');
+        if (params.get('view') === 'list') setViewMode('list');
+
+        applyFilters();
+        updateActiveChips();
+        if (params.has('sort')) applySorting();
+
+        if (params.has('selected')) {
+            const selId = parseInt(params.get('selected'));
+            if (!isNaN(selId)) {
+                setTimeout(() => triggerBookingFromCard(selId), 150);
+            }
+        }
+    }
+
+    function triggerBookingFromCard(eqId) {
+        const card = document.querySelector(`.equipment-card[data-id="${eqId}"]`);
+        if (!card) return;
+        const name = card.getAttribute('data-display-name');
+        const price = parseFloat(card.getAttribute('data-price'));
+        const delivPrice = parseFloat(card.getAttribute('data-delivery-price'));
+        const allowWithoutOp = card.getAttribute('data-without-op') === 'true';
+        const delivType = card.getAttribute('data-delivery');
+        const requiredDoc = card.getAttribute('data-required-doc');
+        const status = card.getAttribute('data-status');
+
+        if (status === 'MAINTENANCE') {
+            showToast('Машина на техническом обслуживании. Выберите другую единицу.', 'warning');
+            return;
+        }
+        openBookingModal(eqId, name, price, delivPrice, allowWithoutOp, delivType, requiredDoc);
+    }
+
+    // 6. Модальное окно бронирования
     function openBookingModal(id, name, shiftPrice, delivPrice, allowWithoutOp, deliveryType, requiredDoc) {
-        // Проверяем авторизацию
         const user = getCurrentUser();
         if (!user || !user.email) {
-            showToast('Пожалуйста, авторизуйтесь для оформления заявки на аренду', 'warning');
-            setTimeout(() => window.location.href = '/login', 1000);
+            showToast('Для оформления заявки на аренду войдите в аккаунт', 'warning');
+            setTimeout(() => window.location.href = '/login', 900);
             return;
         }
 
@@ -339,7 +902,6 @@
         document.getElementById('modalDeliveryPrice').value = delivPrice;
         document.getElementById('modalDeliveryType').value = deliveryType;
 
-        // Дефолтные даты: завтра на 2 дня
         const today = new Date();
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
@@ -351,7 +913,6 @@
         document.getElementById('modalContactName').value = user.full_name_or_company || '';
         document.getElementById('modalContactPhone').value = user.phone || '';
 
-        // Блок аренды без оператора
         const withoutOpBlock = document.getElementById('withoutOperatorBlock');
         const reqDocEl = document.getElementById('operatorDocReq');
         const checkEl = document.getElementById('modalWithoutOp');
@@ -360,7 +921,7 @@
 
         if (allowWithoutOp) {
             withoutOpBlock.classList.remove('hidden');
-            reqDocEl.textContent = `Требуется документ: ${requiredDoc || 'Удостоверение машиниста соответствующей категории'}`;
+            reqDocEl.textContent = `Требуется квалификационный документ: ${requiredDoc || 'Удостоверение машиниста соответствующей категории'}`;
         } else {
             withoutOpBlock.classList.add('hidden');
         }
@@ -432,7 +993,7 @@
             contact_name: contactName,
             contact_phone: contactPhone,
             delivery_datetime: `${startDate}T${deliveryTime}:00`,
-            customer_notes: withoutOp ? 'Заявка с арендой без оператора (удостоверение прикреплено)' : 'Аренда с экипажем компании',
+            customer_notes: withoutOp ? 'Заявка с арендой без машиниста (удостоверение прикреплено)' : 'Аренда с экипажем компании',
             items: [
                 {
                     equipment_id: equipId,
@@ -472,7 +1033,7 @@
 
             showToast(`Заказ #${createdOrder.order_number} успешно отправлен диспетчеру!`, 'success');
             closeBookingModal();
-            setTimeout(() => window.location.href = '/cabinet', 1200);
+            setTimeout(() => window.location.href = '/cabinet', 1000);
 
         } catch(err) {
             showToast(err.message, 'error');
@@ -480,5 +1041,10 @@
             submitBtn.textContent = 'Подтвердить и отправить заявку';
         }
     }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        restoreFromURL();
+        document.getElementById('searchInput').addEventListener('input', handleFilterChange);
+    });
 </script>
 {% endblock %}

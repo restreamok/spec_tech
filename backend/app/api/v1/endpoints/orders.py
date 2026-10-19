@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_active_user, get_db, require_staff
+from app.api.deps import get_current_active_user, get_current_user_flexible, get_db, require_staff
 from app.models.equipment import Equipment, EquipmentStatus
 from app.models.invoice import Invoice, InvoiceStatus
 from app.models.order import DocumentStatus, Order, OrderItem, OrderStatus
@@ -924,8 +924,9 @@ async def download_order_document(
     order_id: int,
     doc_type: str,
     item_id: Optional[int] = Query(None, description="ID единицы техники (для акта приёма-передачи act_handover)"),
+    token: Optional[str] = Query(None, description="Токен доступа для прямой ссылки в браузере"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_user_flexible)
 ):
     """
     Скачивание сгенерированного документа:

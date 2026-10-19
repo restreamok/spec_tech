@@ -9,7 +9,7 @@ from app.api.deps import get_db, require_staff
 from app.models.category import Category
 from app.models.equipment import Equipment, EquipmentStatus
 from app.models.invoice import Invoice, InvoiceStatus
-from app.models.order import Order, OrderItem, OrderStatus
+from app.models.order import DocumentStatus, Order, OrderItem, OrderStatus
 from app.models.user import User
 from app.schemas.admin import (
     DashboardStatsResponse,
@@ -60,11 +60,22 @@ async def get_dashboard_stats(
 
     utilization_rate = round((rented_equipment / total_equipment * 100), 1) if total_equipment > 0 else 0.0
 
-    # 2. Очередь заказов
+    # 2. Очередь заказов и документов на проверку
     pending_orders_res = await db.execute(
         select(func.count(Order.id)).where(Order.status.in_([OrderStatus.PENDING, OrderStatus.UNDER_REVIEW]))
     )
     pending_orders_count = pending_orders_res.scalar_one() or 0
+
+    pending_docs_res = await db.execute(
+        select(func.count(OrderItem.id))
+        .join(Order, OrderItem.order_id == Order.id)
+        .where(
+            OrderItem.without_operator == True,
+            OrderItem.operator_document_status == DocumentStatus.PENDING_REVIEW,
+            Order.status.in_([OrderStatus.PENDING, OrderStatus.UNDER_REVIEW])
+        )
+    )
+    pending_documents_count = pending_docs_res.scalar_one() or 0
 
     active_orders_res = await db.execute(
         select(func.count(Order.id)).where(Order.status.in_([OrderStatus.APPROVED, OrderStatus.IN_PROGRESS]))
@@ -101,6 +112,7 @@ async def get_dashboard_stats(
         maintenance_equipment=maintenance_equipment,
         utilization_rate=utilization_rate,
         pending_orders_count=pending_orders_count,
+        pending_documents_count=pending_documents_count,
         active_orders_count=active_orders_count,
         completed_orders_count=completed_orders_count,
         total_revenue=round(total_revenue, 2),
