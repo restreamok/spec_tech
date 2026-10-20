@@ -214,6 +214,94 @@
             return localStorage.getItem('access_token') || '';
         }
 
+        // P0-2: защищённое скачивание PDF через fetch + blob.
+        // JWT передаётся только в заголовке Authorization, а не в query-строке.
+        async function downloadFileWithAuth(url, filename) {
+            const token = getAuthToken();
+            if (!token) {
+                showToast('Войдите в систему для скачивания документа', 'warning');
+                return;
+            }
+            try {
+                const response = await fetch(url, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.status === 401) {
+                    showToast('Сессия истекла. Войдите заново.', 'warning');
+                    return;
+                }
+                if (!response.ok) {
+                    let message = 'Не удалось скачать документ';
+                    try {
+                        const body = await response.json();
+                        message = apiErrorMessage(body, message);
+                    } catch (e) { /* тело ответа не JSON */ }
+                    showToast(message, 'error');
+                    return;
+                }
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = objectUrl;
+                link.download = filename || 'document.pdf';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+            } catch (e) {
+                showToast('Ошибка сети при скачивании документа', 'error');
+            }
+        }
+
+        // Единый разбор ошибок API: detail может быть строкой или объектом
+        // (например, структурированный 409 BOOKING_CONFLICT).
+        function apiErrorMessage(payload, fallback) {
+            if (!payload) return fallback;
+            const detail = payload.detail;
+            if (typeof detail === 'string' && detail.trim()) return detail;
+            if (detail && typeof detail === 'object') {
+                const base = detail.message || payload.message || fallback;
+                if (detail.conflict_order_id) {
+                    return `${base} (конфликтующий заказ #${detail.conflict_order_id})`;
+                }
+                return base;
+            }
+            return payload.message || fallback;
+        }
+
+        // H-5: открыть защищённый файл (скан удостоверения) в новой вкладке.
+        async function openFileWithAuth(url) {
+            const token = getAuthToken();
+            if (!token) {
+                showToast('Войдите в систему для просмотра документа', 'warning');
+                return;
+            }
+            const newTab = window.open('', '_blank');
+            try {
+                const response = await fetch(url, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!response.ok) {
+                    if (newTab) newTab.close();
+                    let body = null;
+                    try { body = await response.json(); } catch (e) { /* not JSON */ }
+                    showToast(apiErrorMessage(body, 'Не удалось открыть документ'), 'error');
+                    return;
+                }
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                if (newTab) {
+                    newTab.location.href = objectUrl;
+                } else {
+                    window.open(objectUrl, '_blank');
+                }
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+            } catch (e) {
+                if (newTab) newTab.close();
+                showToast('Ошибка сети при открытии документа', 'error');
+            }
+        }
+
         function getCurrentUser() {
             try {
                 return JSON.parse(localStorage.getItem('user_data') || '{}');
@@ -291,13 +379,6 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            const urlParams = new URLSearchParams(window.location.search);
-            if (urlParams.has('demo_token')) {
-                localStorage.setItem('access_token', urlParams.get('demo_token'));
-            }
-            if (urlParams.has('demo_user')) {
-                localStorage.setItem('user_data', urlParams.get('demo_user'));
-            }
             updateAuthUI();
         });
     </script>

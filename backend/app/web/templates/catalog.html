@@ -861,13 +861,6 @@
         updateActiveChips();
         if (params.has('sort')) applySorting();
 
-        if (params.has('demo_token')) {
-            localStorage.setItem('access_token', params.get('demo_token'));
-        }
-        if (params.has('demo_user')) {
-            localStorage.setItem('user_data', params.get('demo_user'));
-        }
-
         if (params.has('selected')) {
             const selId = parseInt(params.get('selected'));
             if (!isNaN(selId)) {
@@ -1032,7 +1025,7 @@
 
             if (!res.ok) {
                 const err = await res.json();
-                throw new Error(err.detail || 'Ошибка создания заказа');
+                throw new Error(apiErrorMessage(err, 'Ошибка создания заказа'));
             }
 
             const createdOrder = await res.json();

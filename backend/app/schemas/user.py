@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from app.models.user import UserRole, CustomerType
 
 
@@ -34,6 +34,22 @@ class UserBase(BaseModel):
         description="УНП (9 цифр, обязательно для юрлиц в РБ)"
     )
 
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        """Email — регистронезависимый логин: храним и сравниваем в нижнем регистре."""
+        return str(value).strip().lower()
+
+    @model_validator(mode="after")
+    def validate_legal_entity(self):
+        """Для юридического лица обязательны название компании и УНП."""
+        if self.customer_type == CustomerType.LEGAL_ENTITY:
+            if not (self.company_name or "").strip():
+                raise ValueError("Для юридического лица необходимо указать company_name")
+            if not (self.unp or "").strip():
+                raise ValueError("Для юридического лица необходимо указать УНП (unp)")
+        return self
+
 
 class UserCreate(UserBase):
     """Схема регистрации нового пользователя."""
@@ -49,6 +65,11 @@ class UserLogin(BaseModel):
     """Схема входа в систему (JSON body)."""
     email: EmailStr = Field(..., description="Электронная почта")
     password: str = Field(..., description="Пароль")
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
 
 
 class UserUpdate(BaseModel):

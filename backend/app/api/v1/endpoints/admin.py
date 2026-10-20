@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_db, require_staff
+from app.core.db import use_row_lock
 from app.models.category import Category
 from app.models.equipment import Equipment, EquipmentStatus
 from app.models.invoice import Invoice, InvoiceStatus
@@ -134,10 +135,13 @@ async def update_equipment_maintenance(
     При статусе MAINTENANCE система автоматически блокирует новое бронирование данной техники.
     Доступно сотрудникам (ADMIN, MANAGER).
     """
-    query = (
+    # Блокируем строку техники: смена статуса не должна гоняться
+    # с созданием/одобрением заказов и стартом аренды.
+    query = use_row_lock(
+        db,
         select(Equipment)
         .options(selectinload(Equipment.category))
-        .where(Equipment.id == equipment_id)
+        .where(Equipment.id == equipment_id),
     )
     result = await db.execute(query)
     equipment = result.scalar_one_or_none()

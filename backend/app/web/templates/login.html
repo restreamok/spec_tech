@@ -94,7 +94,7 @@
 
             if (!res.ok) {
                 const err = await res.json();
-                throw new Error(err.detail || 'Неверный логин или пароль');
+                throw new Error(apiErrorMessage(err, 'Неверный логин или пароль'));
             }
 
             const data = await res.json();

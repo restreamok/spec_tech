@@ -1,13 +1,25 @@
+import logging
 import os
-from fastapi import FastAPI
+import posixpath
+import time
+import uuid
+
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
 import uvicorn
 
 from app.core.config import settings
 from app.api.v1.router import api_router
 from app.api.v1.endpoints.health import router as health_router
 from app.web.router import web_router
+
+logger = logging.getLogger("spetsteh")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 app = FastAPI(
     title=f"{settings.PROJECT_NAME} — Backend API",
@@ -29,6 +41,105 @@ app.add_middleware(
     allow_headers=["*"],
     allow_methods=["*"]
 )
+
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+}
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """P1-11: базовые защитные HTTP-заголовки для всех ответов."""
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
+
+
+class PrivateStaticGuardMiddleware(BaseHTTPMiddleware):
+    """H-5: закрывает прямую раздачу приватных файлов через /static.
+
+    Сгенерированные PDF и удостоверения машинистов отдаются только через
+    авторизованные API-эндпоинты. Публичными остаются лишь фото техники.
+    """
+
+    PRIVATE_PATHS = (
+        "/static/uploads/documents",
+        "/static/uploads/generated_docs",
+    )
+
+    async def dispatch(self, request: Request, call_next):
+        # normpath закрывает варианты вида /static//uploads/documents/… и
+        # /static/uploads/documents/../documents/…, которые иначе обошли бы
+        # проверку префикса, но были бы развёрнуты StaticFiles.
+        normalized_path = posixpath.normpath(request.url.path)
+        if any(
+            normalized_path == path or normalized_path.startswith(path + "/")
+            for path in self.PRIVATE_PATHS
+        ):
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        return await call_next(request)
+
+
+class RequestContextMiddleware(BaseHTTPMiddleware):
+    """P1-6: request-id, время обработки и логирование запросов."""
+
+    async def dispatch(self, request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        request.state.request_id = request_id
+        started = time.perf_counter()
+        response = await call_next(request)
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        response.headers["X-Request-ID"] = request_id
+        logger.info(
+            "request_id=%s method=%s path=%s status=%s duration_ms=%.1f",
+            request_id, request.method, request.url.path, response.status_code, elapsed_ms,
+        )
+        return response
+
+
+app.add_middleware(PrivateStaticGuardMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestContextMiddleware)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Единый формат ошибок валидации (P1-6)."""
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": jsonable_encoder(exc.errors()),
+            "message": "Ошибка валидации входных данных",
+            "request_id": getattr(request.state, "request_id", None),
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Единый формат внутренних ошибок без утечки деталей стека (P1-6)."""
+    request_id = getattr(request.state, "request_id", None)
+    logger.exception(
+        "Unhandled exception request_id=%s %s %s",
+        request_id, request.method, request.url.path,
+    )
+    headers = dict(SECURITY_HEADERS)
+    if request_id:
+        headers["X-Request-ID"] = request_id
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "Внутренняя ошибка сервера",
+            "request_id": request_id,
+        },
+        headers=headers,
+    )
 
 # Настройка раздачи статических файлов (изображения спецтехники, документы)
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")

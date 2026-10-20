@@ -91,6 +91,11 @@ source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
+Для запуска тестов установите dev-зависимости (pytest, httpx, aiosqlite):
+```bash
+uv pip install -r requirements-dev.txt
+```
+
 ---
 
 ### Шаг 3. Настройка переменных окружения
@@ -101,15 +106,22 @@ uv pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Содержимое `.env` по умолчанию:
+Содержимое `.env` (пример):
 ```env
 PROJECT_NAME="СпецТехАренда"
 API_V1_STR="/api/v1"
-SECRET_KEY="spetsteh-super-secret-jwt-key-for-development-purposes-only"
+# Обязательно! Сгенерируйте ключ:
+# python -c "import secrets; print(secrets.token_urlsafe(64))"
+SECRET_KEY="<ваш-сгенерированный-ключ-минимум-32-символа>"
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 REFRESH_TOKEN_EXPIRE_DAYS=7
 DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5432/spetsteh_db"
+RATE_LIMIT_ENABLED=true
+# Доверять X-Forwarded-For только за доверенным reverse-proxy
+RATE_LIMIT_TRUST_PROXY=false
 ```
+
+> ⚠️ `SECRET_KEY` обязателен: без него приложение не запустится. Не коммитьте реальный ключ в git — файл `.env` уже добавлен в `.gitignore`.
 
 ---
 
@@ -183,7 +195,26 @@ uvicorn app.main:app --reload --port 8000
 
 ## 🧪 Запуск автоматизированного тестирования
 
-В проекте реализовано 5 независимых интеграционных тестовых наборов (суммарно **64 автоматических теста**), покрывающих 100% критических бизнес-процессов.
+### Pytest-набор (рекомендуется)
+
+В каталоге `backend/`:
+
+```bash
+pytest
+```
+
+Набор включает 140+ проверок: happy-path (только корректные данные), негативные сценарии (только некорректные данные) и регрессии P0 (rate limiting, статус-машина, отмена ≥24 ч, конфликты 409, безопасное скачивание PDF).
+
+По умолчанию тесты используют SQLite in-memory. Для проверки конкурентности на PostgreSQL:
+
+```bash
+# PowerShell
+$env:TEST_DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5432/spetsteh_test"; pytest
+```
+
+### Сценарные сьюты (исторические)
+
+В проекте также сохранены 5 независимых интеграционных наборов (**64 автоматических теста**), покрывающих критические бизнес-процессы.
 
 Для запуска тестов выполните в директории `backend/`:
 

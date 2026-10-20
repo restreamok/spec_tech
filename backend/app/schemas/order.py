@@ -1,6 +1,7 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import List, Optional
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from app.core.timezones import as_minsk, to_utc
 from app.models.equipment import DeliveryType
 from app.models.order import DocumentStatus, OrderStatus
 from app.schemas.equipment import EquipmentResponse
@@ -31,6 +32,35 @@ class OrderCreate(BaseModel):
     delivery_datetime: datetime = Field(..., description="Дата и время обязательной подачи техники на объект")
     customer_notes: Optional[str] = Field(None, max_length=1000, description="Примечания и пожелания заказчика")
     items: List[OrderItemCreate] = Field(..., min_length=1, description="Список арендуемой техники (позиции заказа)")
+
+    @model_validator(mode="after")
+    def validate_delivery_datetime(self):
+        """P1-9 + P0-8: дата подачи не в прошлом и согласована с арендой.
+
+        Naive-значения (без смещения) трактуются как местное время Минска
+        (UTC+3) и нормализуются в UTC перед сохранением. Это исключает
+        сдвиг правила отмены «≥ 24 часов» из-за таймзоны.
+        """
+        delivery_local = as_minsk(self.delivery_datetime)
+        delivery_utc = to_utc(self.delivery_datetime)
+
+        if delivery_utc < datetime.now(timezone.utc):
+            raise ValueError("Дата и время подачи техники не могут быть в прошлом")
+
+        earliest_start = min(item.start_date for item in self.items)
+        delivery_date = delivery_local.date()
+        if delivery_date > earliest_start:
+            raise ValueError(
+                "Дата подачи техники не может быть позже даты начала аренды"
+            )
+        if (earliest_start - delivery_date).days > 14:
+            raise ValueError(
+                "Дата подачи техники не может быть более чем за 14 дней до начала аренды"
+            )
+
+        # Единое представление в БД/API — UTC.
+        self.delivery_datetime = delivery_utc
+        return self
 
 
 from app.schemas.invoice import InvoiceResponse
@@ -108,6 +138,18 @@ class OrderResponse(BaseModel):
     invoices: List[InvoiceResponse] = []
     user: Optional[UserResponse] = None
 
+    @field_validator("delivery_datetime", mode="before")
+    @classmethod
+    def normalize_delivery_datetime_response(cls, value):
+        """H-2: API всегда отдаёт время подачи с явной таймзоной UTC.
+
+        SQLite хранит DateTime без таймзоны и возвращает naive-значение;
+        оно уже нормализовано в UTC при создании заказа.
+        """
+        if isinstance(value, datetime) and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
+
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -159,6 +201,15 @@ class ItemDocumentVerify(BaseModel):
     """Схема подтверждения или отклонения квалификационного документа менеджером."""
     operator_document_status: DocumentStatus = Field(..., description="Статус проверки документа (VERIFIED / REJECTED)")
     manager_notes: Optional[str] = Field(None, description="Причина отклонения документа при необходимости")
+
+    @field_validator("operator_document_status")
+    @classmethod
+    def validate_verification_status(cls, value: DocumentStatus) -> DocumentStatus:
+        """Сотрудник может только подтвердить или отклонить загруженный документ."""
+        allowed = {DocumentStatus.VERIFIED, DocumentStatus.REJECTED}
+        if value not in allowed:
+            raise ValueError("Допустимые статусы проверки: VERIFIED или REJECTED")
+        return value
 
 
 class CostCalculationRequest(BaseModel):

@@ -3,11 +3,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 import jwt
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, get_db
 from app.core.config import settings
+from app.core.rate_limit import login_limiter, refresh_limiter, register_limiter
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -27,7 +28,8 @@ router = APIRouter()
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Регистрация нового пользователя",
-    description="Создает учетную запись клиента (физического или юридического лица) с ролью CLIENT."
+    description="Создает учетную запись клиента (физического или юридического лица) с ролью CUSTOMER.",
+    dependencies=[Depends(register_limiter)]
 )
 async def register(
     user_in: UserCreate,
@@ -35,7 +37,7 @@ async def register(
 ) -> Any:
     """Регистрация нового пользователя."""
     # Проверка уникальности email
-    query = select(User).where(User.email == user_in.email)
+    query = select(User).where(func.lower(User.email) == user_in.email.lower())
     existing_user = (await db.execute(query)).scalar_one_or_none()
     if existing_user:
         raise HTTPException(
@@ -65,14 +67,15 @@ async def register(
     "/login",
     response_model=Token,
     summary="Вход в систему (JSON body)",
-    description="Авторизует пользователя по email и паролю, возвращает JWT Access и Refresh токены."
+    description="Авторизует пользователя по email и паролю, возвращает JWT Access и Refresh токены.",
+    dependencies=[Depends(login_limiter)]
 )
 async def login(
     login_data: UserLogin,
     db: AsyncSession = Depends(get_db)
 ) -> Any:
     """Авторизация по JSON-данным (для frontend Next.js)."""
-    query = select(User).where(User.email == login_data.email)
+    query = select(User).where(func.lower(User.email) == login_data.email.lower())
     user = (await db.execute(query)).scalar_one_or_none()
 
     if not user or not verify_password(login_data.password, user.hashed_password):
@@ -108,14 +111,15 @@ async def login(
     "/login/access-token",
     response_model=Token,
     summary="Вход в систему (OAuth2 Form)",
-    description="Эндпоинт для работы интерактивной кнопки 'Authorize' в Swagger UI документации."
+    description="Эндпоинт для работы интерактивной кнопки 'Authorize' в Swagger UI документации.",
+    dependencies=[Depends(login_limiter)]
 )
 async def login_access_token(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
     """OAuth2 совместимый вход для формы Swagger UI."""
-    query = select(User).where(User.email == form_data.username)
+    query = select(User).where(func.lower(User.email) == form_data.username.lower())
     user = (await db.execute(query)).scalar_one_or_none()
 
     if not user or not verify_password(form_data.password, user.hashed_password):
@@ -150,7 +154,8 @@ async def login_access_token(
     "/refresh",
     response_model=Token,
     summary="Обновление пары токенов",
-    description="Принимает действующий Refresh Token и выдает обновленную пару токенов."
+    description="Принимает действующий Refresh Token и выдает обновленную пару токенов.",
+    dependencies=[Depends(refresh_limiter)]
 )
 async def refresh_token(
     req: RefreshTokenRequest,

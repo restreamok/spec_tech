@@ -1,5 +1,6 @@
 import os
 from typing import List
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,11 +17,17 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
     
-    # Безопасность и JWT
-    SECRET_KEY: str = "spetsteh-secret-jwt-key-2026-po2409-minsk-college"
+    # Безопасность и JWT.
+    # SECRET_KEY обязателен: без него приложение не запустится (см. .env.example).
+    SECRET_KEY: str = Field(..., min_length=32)
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    # Rate limiting эндпоинтов аутентификации (P0-4)
+    RATE_LIMIT_ENABLED: bool = True
+    # Доверять ли заголовку X-Forwarded-For (включать только за доверенным reverse-proxy)
+    RATE_LIMIT_TRUST_PROXY: bool = False
 
     # CORS (разрешенные источники для фронтенда)
     BACKEND_CORS_ORIGINS: List[str] = [

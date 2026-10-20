@@ -495,12 +495,6 @@
             else if (tab === 'fleet') switchTab('fleetTab');
             else if (tab === 'orders') switchTab('ordersTab');
         }
-        if (urlParams.has('demo_token')) {
-            localStorage.setItem('access_token', urlParams.get('demo_token'));
-        }
-        if (urlParams.has('demo_user')) {
-            localStorage.setItem('user_data', urlParams.get('demo_user'));
-        }
         if (urlParams.has('open_contract')) {
             const ordId = parseInt(urlParams.get('open_contract'));
             setTimeout(() => openContractModal(ordId), 400);
@@ -582,7 +576,7 @@
                     <div class="flex items-center justify-between p-2 bg-amber-50/70 border border-amber-200 rounded-lg text-xs">
                         <div class="flex items-center gap-2">
                             <span>📄 Права машиниста (${it.equipment?.name}):</span>
-                            <a href="${it.operator_document_url}" target="_blank" class="text-blue-600 hover:underline font-bold">Смотреть скан</a>
+                            <button onclick="openFileWithAuth('/api/v1/orders/${ord.id}/items/${it.id}/document')" class="text-blue-600 hover:underline font-bold cursor-pointer">Смотреть скан</button>
                             <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${isVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                                 ${it.operator_document_status}
                             </span>
@@ -671,7 +665,7 @@
             });
             if (!res.ok) {
                 const err = await res.json();
-                throw new Error(err.detail || 'Не удалось одобрить заказ');
+                throw new Error(apiErrorMessage(err, 'Не удалось одобрить заказ'));
             }
             showToast('Заказ успешно одобрен! Диспетчер может формировать договор.', 'success');
             refreshDashboard();
@@ -689,7 +683,7 @@
             });
             if (!res.ok) {
                 const err = await res.json();
-                throw new Error(err.detail);
+                throw new Error(apiErrorMessage(err, 'Не удалось изменить статус заказа'));
             }
             showToast(`Статус заказа изменен на ${nextStatus}`, 'success');
             refreshDashboard();

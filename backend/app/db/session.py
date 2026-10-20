@@ -24,6 +24,14 @@ AsyncSessionLocal = async_sessionmaker(
 
 # Dependency для получения сессии в эндпоинтах FastAPI
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Генератор асинхронных сессий к базе данных."""
+    """Генератор асинхронных сессий к базе данных.
+
+    При исключении в обработчике выполняется rollback, чтобы не оставлять
+    транзакцию в оборванном состоянии (P1-6).
+    """
     async with AsyncSessionLocal() as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise

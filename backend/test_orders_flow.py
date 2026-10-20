@@ -291,8 +291,11 @@ def run_tests():
             {"equipment_id": cat320_id, "start_date": d_start, "end_date": d_end, "without_operator": False}
         ]
     }, headers=c2_headers)
-    assert r_c2_conflict.status_code == 400, f"Expected 400, got {r_c2_conflict.status_code}"
-    print(f"  ✓ Коллизия предотвращена (400 Bad Request): {r_c2_conflict.json()['detail']}")
+    assert r_c2_conflict.status_code == 409, f"Expected 409, got {r_c2_conflict.status_code}"
+    conflict_detail = r_c2_conflict.json()["detail"]
+    assert conflict_detail["code"] == "BOOKING_CONFLICT"
+    assert conflict_detail["conflict_order_id"] == order_id
+    print(f"  ✓ Коллизия предотвращена (409 Conflict): {conflict_detail['message']}")
 
     # 13. Проверка эндпоинта check-availability для занятой техники
     print("\n[ШАГ 12] Проверка check-availability для занятой техники...")
