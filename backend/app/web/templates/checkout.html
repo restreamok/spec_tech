@@ -1,0 +1,408 @@
+{% extends "base_v2.html" %}
+
+{% block title %}Оформление заявки — СпецТехАренда{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-head">
+        <div>
+            <nav class="breadcrumbs" aria-label="Хлебные крошки">
+                <a href="/">Главная</a>
+                <span aria-hidden="true">/</span>
+                <a href="/cart">Корзина</a>
+                <span aria-hidden="true">/</span>
+                <span>Оформление</span>
+            </nav>
+            <h1>Оформление заявки</h1>
+            <p>Проверьте состав, укажите сроки и объект. Диспетчер подтвердит занятость и подготовит документы.</p>
+        </div>
+        <span class="page-aside">Без предоплаты</span>
+    </div>
+
+    <div class="checkout-layout" id="checkoutLayout">
+        <form class="form-card" id="checkoutForm" data-today="{{ today }}" novalidate>
+            <section class="form-section">
+                <h2>Сроки аренды</h2>
+                <p>Один период для всех позиций. Если нужны разные даты — оформите отдельные заявки.</p>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="checkoutStartDate">Дата начала <span class="req">*</span></label>
+                        <input type="date" id="checkoutStartDate" required>
+                    </div>
+                    <div class="field">
+                        <label for="checkoutEndDate">Дата окончания <span class="req">*</span></label>
+                        <input type="date" id="checkoutEndDate" required>
+                    </div>
+                </div>
+            </section>
+
+            <section class="form-section">
+                <h2>Подача на объект</h2>
+                <p>Время подачи не может быть позже начала аренды. Подача — по Минску и Минской области.</p>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="checkoutDeliveryDate">Дата подачи <span class="req">*</span></label>
+                        <input type="date" id="checkoutDeliveryDate" required>
+                    </div>
+                    <div class="field">
+                        <label for="checkoutDeliveryTime">Время подачи <span class="req">*</span></label>
+                        <input type="time" id="checkoutDeliveryTime" value="08:30" required>
+                    </div>
+                    <div class="field field-full">
+                        <label for="checkoutAddress">Адрес объекта <span class="req">*</span></label>
+                        <input type="text" id="checkoutAddress" minlength="5" maxlength="255" placeholder="г. Минск, пр-т Победителей, 84" required>
+                    </div>
+                    <div class="field field-full">
+                        <label for="checkoutNotes">Комментарий</label>
+                        <textarea id="checkoutNotes" maxlength="1000" placeholder="Подъезд, пропуск, особенности площадки"></textarea>
+                    </div>
+                </div>
+            </section>
+
+            <section class="form-section">
+                <h2>Контакты</h2>
+                <p>Контактное лицо на объекте — для согласования подачи и приёмки техники.</p>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="checkoutContactName">Контактное лицо <span class="req">*</span></label>
+                        <input type="text" id="checkoutContactName" minlength="2" maxlength="150" placeholder="Ковалев А.С." required>
+                    </div>
+                    <div class="field">
+                        <label for="checkoutContactPhone">Телефон <span class="req">*</span></label>
+                        <input type="text" id="checkoutContactPhone" minlength="7" maxlength="25" placeholder="+375293334455" required>
+                    </div>
+                </div>
+            </section>
+
+            <section class="form-section">
+                <h2>Позиции заявки</h2>
+                <p id="checkoutItemsNote">Проверьте состав и условия по каждой машине.</p>
+                <div class="checkout-items" id="checkoutItems"></div>
+            </section>
+        </form>
+
+        <aside class="summary-card" aria-labelledby="checkoutSummaryTitle">
+            <h2 id="checkoutSummaryTitle">Расчёт</h2>
+            <div class="summary-row"><span>Позиций</span><span id="summaryCount">0</span></div>
+            <div class="summary-row"><span id="calcShiftsCount">—</span><span></span></div>
+            <div class="summary-row"><span>Стоимость смен</span><span id="calcShiftsCost">0 BYN</span></div>
+            <div class="summary-row"><span>Доставка</span><span id="calcDeliveryCost">0 BYN</span></div>
+            <div class="summary-row is-muted"><span>В том числе НДС 20%</span><span id="calcVatAmount">0 BYN</span></div>
+            <div class="summary-total"><span>Итого</span><strong id="calcTotalCost">0 BYN</strong></div>
+            <button type="submit" form="checkoutForm" class="btn btn-yellow" id="checkoutSubmit">Подтвердить заказ</button>
+            <p class="summary-note">Заявка уходит диспетчеру. Оплата — после подтверждения и выставления счёта.</p>
+            <p class="summary-note" id="checkoutAuthNote"></p>
+        </aside>
+    </div>
+
+    <div class="empty-state hidden" id="checkoutEmpty">
+        <h2>Нечего оформлять</h2>
+        <p>Корзина пуста. Добавьте технику из каталога, чтобы отправить заявку на аренду.</p>
+        <a class="btn btn-dark" href="/catalog">Перейти в каталог</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (() => {
+        const layout = document.getElementById('checkoutLayout');
+        const empty = document.getElementById('checkoutEmpty');
+        const form = document.getElementById('checkoutForm');
+        const list = document.getElementById('checkoutItems');
+        const startInput = document.getElementById('checkoutStartDate');
+        const endInput = document.getElementById('checkoutEndDate');
+        const deliveryDateInput = document.getElementById('checkoutDeliveryDate');
+        const submitButton = document.getElementById('checkoutSubmit');
+        const authNote = document.getElementById('checkoutAuthNote');
+
+        function money(value) {
+            return Number(value || 0).toLocaleString('ru-RU', {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2
+            }) + ' BYN';
+        }
+
+        function isoDate(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function startOfToday() {
+            const serverToday = form.dataset.today;
+            if (serverToday) {
+                return new Date(serverToday + 'T00:00:00');
+            }
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+            return now;
+        }
+
+        function setDefaults() {
+            const today = startOfToday();
+            const tomorrow = new Date(today);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            const dayAfter = new Date(tomorrow);
+            dayAfter.setDate(dayAfter.getDate() + 2);
+            startInput.value = isoDate(tomorrow);
+            endInput.value = isoDate(dayAfter);
+            deliveryDateInput.value = isoDate(tomorrow);
+            startInput.min = isoDate(today);
+            endInput.min = isoDate(tomorrow);
+            deliveryDateInput.min = isoDate(today);
+
+            const user = getCurrentUser();
+            if (user) {
+                document.getElementById('checkoutContactName').value = user.full_name_or_company || '';
+                document.getElementById('checkoutContactPhone').value = user.phone || '';
+            }
+
+            if (!getAuthToken()) {
+                authNote.innerHTML = 'Чтобы отправить заявку, <a href="/login?next=/checkout" style="text-decoration:underline;">войдите в аккаунт</a>.';
+            }
+        }
+
+        function shiftsCount() {
+            if (!startInput.value || !endInput.value) return 0;
+            const start = new Date(startInput.value);
+            const end = new Date(endInput.value);
+            if (end < start) return 0;
+            return Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
+        }
+
+        function renderItems() {
+            const items = STA.cart.read();
+            list.replaceChildren();
+
+            items.forEach(item => {
+                const wrapper = document.createElement('article');
+                wrapper.className = 'checkout-item';
+
+                const head = document.createElement('div');
+                head.className = 'checkout-item-head';
+
+                const image = document.createElement('img');
+                image.src = item.image || '/static/uploads/equipment/cat320.jpg';
+                image.alt = item.name || 'Спецтехника';
+                image.onerror = () => { image.src = '/static/uploads/equipment/cat320.jpg'; };
+
+                const info = document.createElement('div');
+                const title = document.createElement('h3');
+                title.textContent = item.name || 'Спецтехника';
+                const meta = document.createElement('p');
+                meta.textContent = (item.category || 'Спецтехника') + ' · смена 8 часов';
+                info.append(title, meta);
+
+                const price = document.createElement('div');
+                price.className = 'price';
+                const strong = document.createElement('strong');
+                strong.textContent = Number(item.price || 0).toLocaleString('ru-RU');
+                const unit = document.createElement('span');
+                unit.textContent = 'BYN / смена';
+                price.append(strong, unit);
+
+                head.append(image, info, price);
+
+                const options = document.createElement('div');
+                options.className = 'checkout-item-options';
+
+                if (item.allow_without_operator) {
+                    const label = document.createElement('label');
+                    label.className = 'checkbox-row';
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.id = 'withoutOp-' + item.id;
+                    checkbox.dataset.itemId = String(item.id);
+                    const text = document.createElement('span');
+                    text.textContent = 'Аренда без нашего машиниста';
+                    label.append(checkbox, text);
+
+                    const fileField = document.createElement('div');
+                    fileField.className = 'field file-field hidden';
+                    fileField.dataset.fileFor = String(item.id);
+                    const fileLabel = document.createElement('label');
+                    fileLabel.htmlFor = 'license-' + item.id;
+                    fileLabel.textContent = 'Удостоверение машиниста';
+                    const fileInput = document.createElement('input');
+                    fileInput.type = 'file';
+                    fileInput.id = 'license-' + item.id;
+                    fileInput.accept = '.pdf,.jpg,.jpeg,.png,.webp';
+                    const note = document.createElement('p');
+                    note.className = 'field-note';
+                    note.textContent = item.required_doc
+                        ? 'Требуется: ' + item.required_doc
+                        : 'PDF или изображение до 5 МБ.';
+                    fileField.append(fileLabel, fileInput, note);
+
+                    checkbox.addEventListener('change', () => {
+                        fileField.classList.toggle('hidden', !checkbox.checked);
+                    });
+
+                    options.append(label, fileField);
+                } else {
+                    const note = document.createElement('p');
+                    note.className = 'field-note';
+                    note.textContent = 'Аренда только с машинистом парка.';
+                    options.appendChild(note);
+                }
+
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'cart-remove';
+                remove.textContent = 'Убрать из заявки';
+                remove.style.marginTop = '10px';
+                remove.addEventListener('click', () => STA.cart.remove(item.id));
+                options.appendChild(remove);
+
+                wrapper.append(head, options);
+                list.appendChild(wrapper);
+            });
+
+            document.getElementById('summaryCount').textContent = String(items.length);
+            document.getElementById('checkoutItemsNote').textContent = items.length
+                ? 'Проверьте состав и условия по каждой машине.'
+                : 'В заявке пока нет позиций.';
+        }
+
+        function renderSummary() {
+            const items = STA.cart.read();
+            const shifts = shiftsCount();
+            const shiftPrice = STA.cart.totalPerShift();
+            const delivery = items.reduce((sum, item) => sum + (Number(item.delivery_price) || 0), 0);
+            const shiftsCost = shiftPrice * shifts;
+            const total = shiftsCost + delivery;
+            const vat = total * 20 / 120;
+
+            document.getElementById('calcShiftsCount').textContent = shifts
+                ? `${shifts} смен (${shifts * 8} ч)`
+                : 'Укажите даты';
+            document.getElementById('calcShiftsCost').textContent = money(shiftsCost);
+            document.getElementById('calcDeliveryCost').textContent = money(delivery);
+            document.getElementById('calcVatAmount').textContent = money(vat);
+            document.getElementById('calcTotalCost').textContent = money(total);
+        }
+
+        function syncVisibility() {
+            const hasItems = STA.cart.count() > 0;
+            layout.classList.toggle('hidden', !hasItems);
+            empty.classList.toggle('hidden', hasItems);
+            if (hasItems) {
+                renderItems();
+                renderSummary();
+            }
+        }
+
+        [startInput, endInput].forEach(input => {
+            input.addEventListener('change', () => {
+                if (startInput.value && endInput.value && endInput.value < startInput.value) {
+                    endInput.value = startInput.value;
+                }
+                endInput.min = startInput.value || '';
+                deliveryDateInput.max = startInput.value || '';
+                if (deliveryDateInput.value > startInput.value) {
+                    deliveryDateInput.value = startInput.value;
+                }
+                renderSummary();
+            });
+        });
+
+        STA.cart.updateUI();
+        setDefaults();
+        syncVisibility();
+        deliveryDateInput.max = startInput.value || '';
+
+        window.addEventListener('sta:cart-change', syncVisibility);
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const items = STA.cart.read();
+            if (!items.length) {
+                showToast('Корзина пуста', 'warning');
+                return;
+            }
+            if (!getAuthToken()) {
+                showToast('Войдите в аккаунт, чтобы отправить заявку', 'warning');
+                window.setTimeout(() => {
+                    window.location.href = '/login?next=/checkout';
+                }, 800);
+                return;
+            }
+
+            const startDate = startInput.value;
+            const endDate = endInput.value;
+            if (!startDate || !endDate || endDate < startDate) {
+                showToast('Проверьте даты аренды', 'error');
+                return;
+            }
+            if (deliveryDateInput.value > startDate) {
+                showToast('Дата подачи не может быть позже начала аренды', 'error');
+                return;
+            }
+
+            const payload = {
+                site_address: document.getElementById('checkoutAddress').value.trim(),
+                contact_name: document.getElementById('checkoutContactName').value.trim(),
+                contact_phone: document.getElementById('checkoutContactPhone').value.trim(),
+                delivery_datetime: `${deliveryDateInput.value}T${document.getElementById('checkoutDeliveryTime').value}:00`,
+                customer_notes: document.getElementById('checkoutNotes').value.trim() || null,
+                items: items.map(item => ({
+                    equipment_id: Number(item.id),
+                    start_date: startDate,
+                    end_date: endDate,
+                    without_operator: Boolean(document.getElementById('withoutOp-' + item.id)?.checked)
+                }))
+            };
+
+            submitButton.disabled = true;
+            submitButton.textContent = 'Отправка...';
+
+            try {
+                const res = await apiFetch('/api/v1/orders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!res.ok) {
+                    let body = null;
+                    try {
+                        body = await res.json();
+                    } catch (error) {
+                        /* not json */
+                    }
+                    throw new Error(apiErrorMessage(body, 'Не удалось создать заявку'));
+                }
+
+                const order = await res.json();
+
+                for (let index = 0; index < items.length; index += 1) {
+                    const cartItem = items[index];
+                    const checkbox = document.getElementById('withoutOp-' + cartItem.id);
+                    const fileInput = document.getElementById('license-' + cartItem.id);
+                    if (checkbox?.checked && fileInput?.files?.[0] && order.items?.[index]) {
+                        const formData = new FormData();
+                        formData.append('file', fileInput.files[0]);
+                        const upload = await apiFetch(`/api/v1/orders/${order.id}/items/${order.items[index].id}/document`, {
+                            method: 'POST',
+                            body: formData
+                        });
+                        if (!upload.ok) {
+                            showToast('Заявка создана, но документ не загрузился. Прикрепите его в кабинете.', 'warning');
+                        }
+                    }
+                }
+
+                STA.cart.clear();
+                showToast(`Заявка #${order.order_number} отправлена диспетчеру`, 'success');
+                window.setTimeout(() => { window.location.href = '/cabinet'; }, 900);
+            } catch (error) {
+                showToast(error.message, 'error');
+                submitButton.disabled = false;
+                submitButton.textContent = 'Подтвердить заказ';
+            }
+        });
+    })();
+</script>
+{% endblock %}

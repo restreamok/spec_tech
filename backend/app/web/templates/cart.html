@@ -1,0 +1,138 @@
+{% extends "base_v2.html" %}
+
+{% block title %}Корзина — СпецТехАренда{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-head">
+        <div>
+            <nav class="breadcrumbs" aria-label="Хлебные крошки">
+                <a href="/">Главная</a>
+                <span aria-hidden="true">/</span>
+                <span>Корзина</span>
+            </nav>
+            <h1>Корзина</h1>
+            <p>Выбранная техника хранится в этом браузере. Даты, адрес и контакты укажете при оформлении.</p>
+        </div>
+        <span class="page-aside" id="cartAside">0 единиц</span>
+    </div>
+
+    <div class="cart-layout" id="cartLayout">
+        <div>
+            <div class="cart-list" id="cartList"></div>
+            <button type="button" class="text-btn" id="clearCartBtn" style="margin-top:16px;">Очистить корзину</button>
+        </div>
+
+        <aside class="summary-card" aria-labelledby="cartSummaryTitle">
+            <h2 id="cartSummaryTitle">Итого</h2>
+            <div class="summary-row"><span>Позиций</span><span id="summaryCount">0</span></div>
+            <div class="summary-row"><span>Стоимость смены</span><span id="summaryShift">0 BYN</span></div>
+            <div class="summary-row"><span>Доставка</span><span id="summaryDelivery">0 BYN</span></div>
+            <div class="summary-total"><span>За одну смену</span><strong id="summaryTotal">0 BYN</strong></div>
+            <a class="btn btn-dark" href="/checkout" id="checkoutBtn">Перейти к оформлению</a>
+            <p class="summary-note">Итог зависит от количества смен и условий подачи. Точную стоимость подтвердит диспетчер.</p>
+        </aside>
+    </div>
+
+    <div class="empty-state hidden" id="cartEmpty">
+        <h2>Корзина пуста</h2>
+        <p>Добавьте технику из каталога — затем укажите даты и объект, чтобы отправить заявку диспетчеру.</p>
+        <a class="btn btn-dark" href="/catalog">Перейти в каталог</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (() => {
+        const list = document.getElementById('cartList');
+        const layout = document.getElementById('cartLayout');
+        const empty = document.getElementById('cartEmpty');
+        const aside = document.getElementById('cartAside');
+        const clearButton = document.getElementById('clearCartBtn');
+
+        function formatMoney(value) {
+            return Number(value || 0).toLocaleString('ru-RU', {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2
+            }) + ' BYN';
+        }
+
+        function makeRow(item) {
+            const row = document.createElement('article');
+            row.className = 'cart-row';
+
+            const media = document.createElement('a');
+            media.className = 'cart-media';
+            media.href = '/equipment/' + item.id;
+            const image = document.createElement('img');
+            image.src = item.image || '/static/uploads/equipment/cat320.jpg';
+            image.alt = item.name || 'Спецтехника';
+            image.loading = 'lazy';
+            image.onerror = () => { image.src = '/static/uploads/equipment/cat320.jpg'; };
+            media.appendChild(image);
+
+            const info = document.createElement('div');
+            info.className = 'cart-info';
+            const meta = document.createElement('div');
+            meta.className = 'eq-meta';
+            const category = document.createElement('span');
+            category.textContent = item.category || 'Спецтехника';
+            meta.appendChild(category);
+            const title = document.createElement('h3');
+            const link = document.createElement('a');
+            link.href = '/equipment/' + item.id;
+            link.textContent = item.name || 'Спецтехника';
+            title.appendChild(link);
+            const note = document.createElement('p');
+            note.textContent = 'Смена 8 часов · оператор и доставка по условиям парка';
+            info.append(meta, title, note);
+
+            const side = document.createElement('div');
+            side.className = 'cart-side';
+            const price = document.createElement('div');
+            price.className = 'price';
+            const strong = document.createElement('strong');
+            strong.textContent = formatMoney(item.price);
+            const unit = document.createElement('span');
+            unit.textContent = 'BYN / смена';
+            price.append(strong, unit);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'cart-remove';
+            remove.textContent = 'Удалить';
+            remove.addEventListener('click', () => STA.cart.remove(item.id));
+            side.append(price, remove);
+
+            row.append(media, info, side);
+            return row;
+        }
+
+        function render() {
+            const items = STA.cart.read();
+            list.replaceChildren();
+            items.forEach(item => list.appendChild(makeRow(item)));
+
+            const hasItems = items.length > 0;
+            layout.classList.toggle('hidden', !hasItems);
+            empty.classList.toggle('hidden', hasItems);
+            aside.textContent = `${items.length} ${items.length === 1 ? 'единица' : (items.length >= 2 && items.length <= 4 ? 'единицы' : 'единиц')}`;
+
+            document.getElementById('summaryCount').textContent = String(items.length);
+            document.getElementById('summaryShift').textContent = formatMoney(STA.cart.totalPerShift());
+            const delivery = items.reduce((sum, item) => sum + (Number(item.delivery_price) || 0), 0);
+            document.getElementById('summaryDelivery').textContent = formatMoney(delivery);
+            document.getElementById('summaryTotal').textContent = formatMoney(STA.cart.totalPerShift() + delivery);
+        }
+
+        clearButton.addEventListener('click', () => {
+            if (STA.cart.count() === 0) return;
+            STA.cart.clear();
+            showToast('Корзина очищена', 'warning');
+        });
+
+        window.addEventListener('sta:cart-change', render);
+        render();
+    })();
+</script>
+{% endblock %}

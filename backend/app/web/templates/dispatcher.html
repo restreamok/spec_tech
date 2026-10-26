@@ -1,408 +1,396 @@
-{% extends "base.html" %}
+{% extends "base_v2.html" %}
 {% block title %}Диспетчерская парка спецтехники — СпецТехАренда{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+<div class="container workspace">
 
-    <!-- Заголовок панели диспетчера (High-Density Dispatcher Header) -->
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-3 border-b border-slate-200 gap-3 mb-5">
+    <div class="ws-head">
         <div>
-            <div class="flex items-center space-x-1.5 text-[11px] text-slate-500 mb-0.5">
-                <a href="/" class="hover:text-slate-900">Главная</a>
-                <span>/</span>
-                <span class="text-amber-700 font-semibold">Управление парком</span>
-            </div>
-            <h1 class="text-xl sm:text-2xl font-black text-slate-950 tracking-tight flex items-center gap-2">
-                Панель управления парком спецтехники
-                <span class="text-xs font-bold bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full">
-                    Диспетчер
-                </span>
+            <nav class="breadcrumbs" aria-label="Хлебные крошки">
+                <a href="/">Главная</a>
+                <span aria-hidden="true">/</span>
+                <span>Управление парком</span>
+            </nav>
+            <h1>
+                Панель управления парком
+                <span class="badge is-dark">Диспетчер</span>
             </h1>
+            <p>Очередь заявок, занятость машин и сервисные статусы парка.</p>
         </div>
 
-        <div class="flex items-center space-x-2">
-            <button onclick="refreshDashboard()" class="bg-white hover:bg-slate-50 text-slate-800 font-bold px-3 py-1.5 rounded-lg text-xs border border-slate-200 shadow-2xs transition flex items-center gap-1.5">
-                <span>🔄 Обновить</span>
-            </button>
-            <span class="text-xs text-slate-500 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono" id="currentTime">--:--:--</span>
+        <div class="ws-actions">
+            <button type="button" onclick="refreshDashboard()" class="btn btn-outline">Обновить</button>
+            <span class="page-aside mono" id="currentTime">--:--:--</span>
         </div>
     </div>
 
-    <!-- КОМПАКТНЫЙ БЛОК КЛЮЧЕВЫХ МЕТРИК (Вариант А, краткий, без темного оверкилла Fleet) -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        
-        <!-- 1. Загрузка парка -->
-        <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-label">
                 <span>Загрузка парка</span>
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="legend-dot is-free" aria-hidden="true"></span>
             </div>
-            <div class="mt-2 flex items-baseline gap-1.5">
-                <span id="kpiUtilization" class="text-2xl font-black text-slate-950">0%</span>
-                <span class="text-[11px] text-slate-400 font-medium">утилизация</span>
+            <div class="kpi-value">
+                <strong id="kpiUtilization">0%</strong>
+                <span>утилизация</span>
             </div>
-            <div class="mt-2.5 pt-2 border-t border-slate-100 flex justify-between text-[11px] text-slate-600 font-medium">
-                <span>В работе: <b id="kpiRented" class="text-slate-900">0</b></span>
-                <span>Свободно: <b id="kpiAvail" class="text-emerald-700">0</b></span>
-                <span>На ТО: <b id="kpiMaint" class="text-rose-600">0</b></span>
+            <div class="kpi-foot">
+                <span>В работе: <b id="kpiRented">0</b></span>
+                <span>Свободно: <b id="kpiAvail" class="is-ok">0</b></span>
+                <span>На ТО: <b id="kpiMaint" class="is-warn">0</b></span>
             </div>
         </div>
 
-        <!-- 2. Очередь заявок -->
-        <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+        <div class="kpi-card">
+            <div class="kpi-label">
                 <span>Очередь заявок</span>
-                <span class="text-xs">📋</span>
+                <span class="mono">Q</span>
             </div>
-            <div class="mt-2 flex items-baseline gap-1.5">
-                <span id="kpiPending" class="text-2xl font-black text-amber-600">0</span>
-                <span class="text-[11px] text-slate-400 font-medium">на рассмотрении</span>
+            <div class="kpi-value">
+                <strong id="kpiPending">0</strong>
+                <span>на рассмотрении</span>
             </div>
-            <div class="mt-2.5 pt-2 border-t border-slate-100 flex justify-between text-[11px] text-slate-600 font-medium">
-                <span>Документов: <b id="kpiDocs" class="text-amber-700">0</b></span>
-                <span>В работе: <b id="kpiActive" class="text-slate-900">0</b></span>
-                <span>Завершено: <b id="kpiCompleted" class="text-slate-900">0</b></span>
+            <div class="kpi-foot">
+                <span>Документов: <b id="kpiDocs" class="is-warn">0</b></span>
+                <span>В работе: <b id="kpiActive">0</b></span>
+                <span>Завершено: <b id="kpiCompleted">0</b></span>
             </div>
         </div>
 
-        <!-- 3. Оплаченная выручка (ЗАО «Альфа-Банк») -->
-        <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+        <div class="kpi-card">
+            <div class="kpi-label">
                 <span>Выручка (Альфа-Банк)</span>
-                <span class="text-xs">🏦</span>
+                <span class="mono">BYN</span>
             </div>
-            <div class="mt-2 flex items-baseline gap-1">
-                <span id="kpiRevenue" class="text-2xl font-black text-emerald-700">0.00</span>
-                <span class="text-[11px] font-semibold text-slate-500">BYN</span>
+            <div class="kpi-value">
+                <strong id="kpiRevenue">0.00</strong>
+                <span>BYN</span>
             </div>
-            <div class="mt-2.5 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                Поступившие безналичные платежи
-            </div>
-        </div>
-
-        <!-- 4. Дебиторская задолженность -->
-        <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <span>Дебиторская задолж.</span>
-                <span class="text-xs">💳</span>
-            </div>
-            <div class="mt-2 flex items-baseline gap-1">
-                <span id="kpiPendingRev" class="text-2xl font-black text-amber-700">0.00</span>
-                <span class="text-[11px] font-semibold text-slate-500">BYN</span>
-            </div>
-            <div class="mt-2.5 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                Выставлено по счетам к оплате
+            <div class="kpi-foot">
+                <span>Поступившие безналичные платежи</span>
             </div>
         </div>
 
+        <div class="kpi-card">
+            <div class="kpi-label">
+                <span>Дебиторская задолженность</span>
+                <span class="mono">BYN</span>
+            </div>
+            <div class="kpi-value">
+                <strong id="kpiPendingRev">0.00</strong>
+                <span>BYN</span>
+            </div>
+            <div class="kpi-foot">
+                <span>Выставлено по счетам к оплате</span>
+            </div>
+        </div>
     </div>
 
-    <!-- Вкладки управления высокой плотности (Tabs) -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden mb-8">
-        
-        <!-- Панель переключения вкладок -->
-        <div class="flex border-b border-slate-200 bg-slate-50/50 px-3 pt-2 gap-1 overflow-x-auto">
-            <button onclick="switchTab('ordersTab')" id="tabBtnOrders" class="tab-btn px-4 py-2 font-bold text-xs border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition">
-                <span>📋 Оперативные заявки</span>
-                <span id="tabPendingBadge" class="bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded-full text-[10px] font-black">0</span>
-            </button>
-            <button onclick="switchTab('timelineTab')" id="tabBtnTimeline" class="tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition">
-                <span>📅 Шахматка занятости (Timeline)</span>
-            </button>
-            <button onclick="switchTab('fleetTab')" id="tabBtnFleet" class="tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition">
-                <span>🚜 Парк техники и ТО</span>
-            </button>
-        </div>
-
-        <!-- 1. ВКЛАДКА: ЗАЯВКИ И ОПЕРАТИВНАЯ РАБОТА ДИСПЕТЧЕРА -->
-        <div id="ordersTab" class="p-4 sm:p-5">
-            <!-- Быстрые фильтры статусов -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100 mb-4">
-                <div class="flex flex-wrap gap-1" id="orderStatusFilters">
-                    <button onclick="filterOrders('')" class="status-btn active-st px-2.5 py-1 rounded-md text-xs font-bold bg-slate-900 text-white">Все</button>
-                    <button onclick="filterOrders('UNDER_REVIEW')" class="status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Проверка документов</button>
-                    <button onclick="filterOrders('APPROVED')" class="status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Одобрены</button>
-                    <button onclick="filterOrders('IN_PROGRESS')" class="status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">В работе на объекте</button>
-                    <button onclick="filterOrders('COMPLETED')" class="status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Завершены</button>
-                </div>
-            </div>
-
-            <!-- Реестр оперативных заявок -->
-            <div id="dispatcherOrdersList" class="space-y-3">
-                <div class="text-center py-8 text-slate-400 text-xs">Загрузка оперативной ленты...</div>
-            </div>
-        </div>
-
-        <!-- 2. ВКЛАДКА: ШАХМАТКА ЗАНЯТОСТИ ТЕХНИКИ (TIMELINE - ВАРИАНТ А) -->
-        <div id="timelineTab" class="p-4 sm:p-5 hidden">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-3 border-b border-slate-100 gap-2 mb-4">
-                <div>
-                    <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Интерактивный календарный Timeline занятости машин</h3>
-                    <p class="text-[11px] text-slate-500">Распределение парка спецтехники по дням и строительным объектам</p>
-                </div>
-                <!-- Легенда статусов шахматки -->
-                <div class="flex items-center space-x-3 text-[11px]">
-                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Свободна</span>
-                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span> Заказ на объекте</span>
-                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span> ТО / Ремонт</span>
-                </div>
-            </div>
-
-            <div id="timelineGantt" class="space-y-3">
-                <div class="text-center py-8 text-slate-400 text-xs">Загрузка шахматки занятости...</div>
-            </div>
-        </div>
-
-        <!-- 3. ВКЛАДКА: ПАРК СПЕЦТЕХНИКИ И УПРАВЛЕНИЕ ТО (ВАРИАНТ Б) -->
-        <div id="fleetTab" class="p-4 sm:p-5 hidden">
-            <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-3">
-                <div>
-                    <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Реестр парка спецтехники и статусы доступности</h3>
-                    <p class="text-[11px] text-slate-500">Управление ТО: перевод в статус MAINTENANCE блокирует онлайн-бронирование в каталоге</p>
-                </div>
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                    <thead>
-                        <tr class="border-b border-slate-200 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                            <th class="py-2">Машина / Модель</th>
-                            <th class="py-2">Категория</th>
-                            <th class="py-2">Доставка</th>
-                            <th class="py-2">Тариф</th>
-                            <th class="py-2">Статус</th>
-                            <th class="py-2">Сервисные пометки ТО</th>
-                            <th class="py-2 text-right">Действие</th>
-                        </tr>
-                    </thead>
-                    <tbody id="fleetTableBody">
-                        <tr><td colspan="7" class="py-6 text-center text-slate-400">Загрузка автопарка...</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
+    <div class="ws-tabs" role="tablist" aria-label="Разделы диспетчерской">
+        <button type="button" role="tab" onclick="switchTab('ordersTab')" id="tabBtnOrders" class="ws-tab is-active" aria-selected="true">
+            <span>Оперативные заявки</span>
+            <span id="tabPendingBadge" class="tab-count">0</span>
+        </button>
+        <button type="button" role="tab" onclick="switchTab('timelineTab')" id="tabBtnTimeline" class="ws-tab" aria-selected="false">
+            <span>Шахматка занятости</span>
+        </button>
+        <button type="button" role="tab" onclick="switchTab('fleetTab')" id="tabBtnFleet" class="ws-tab" aria-selected="false">
+            <span>Парк техники и ТО</span>
+        </button>
     </div>
+
+    <section id="ordersTab" class="ws-panel" role="tabpanel" aria-labelledby="tabBtnOrders">
+        <div class="status-filters" id="orderStatusFilters">
+            <button type="button" onclick="filterOrders('', this)" class="status-btn is-active">Все</button>
+            <button type="button" onclick="filterOrders('UNDER_REVIEW', this)" class="status-btn">Проверка документов</button>
+            <button type="button" onclick="filterOrders('APPROVED', this)" class="status-btn">Одобрены</button>
+            <button type="button" onclick="filterOrders('IN_PROGRESS', this)" class="status-btn">В работе на объекте</button>
+            <button type="button" onclick="filterOrders('COMPLETED', this)" class="status-btn">Завершены</button>
+        </div>
+
+        <div id="dispatcherOrdersList" class="ws-stack">
+            <div class="loading-block">Загрузка оперативной ленты...</div>
+        </div>
+    </section>
+
+    <section id="timelineTab" class="ws-panel hidden" role="tabpanel" aria-labelledby="tabBtnTimeline">
+        <div class="panel-head">
+            <div>
+                <h2>Шахматка занятости</h2>
+                <p>Распределение парка по дням и строительным объектам</p>
+            </div>
+            <div class="timeline-legend">
+                <span class="legend-item"><span class="legend-dot is-free"></span> Свободна</span>
+                <span class="legend-item"><span class="legend-dot is-busy"></span> Заказ на объекте</span>
+                <span class="legend-item"><span class="legend-dot is-maint"></span> ТО / Ремонт</span>
+            </div>
+        </div>
+
+        <div id="timelineGantt" class="ws-stack">
+            <div class="loading-block">Загрузка шахматки занятости...</div>
+        </div>
+    </section>
+
+    <section id="fleetTab" class="ws-panel hidden" role="tabpanel" aria-labelledby="tabBtnFleet">
+        <div class="panel-head">
+            <div>
+                <h2>Реестр парка и статусы доступности</h2>
+                <p>Перевод в MAINTENANCE блокирует онлайн-бронирование в каталоге</p>
+            </div>
+        </div>
+
+        <div class="table-scroll">
+            <table class="data-table" style="min-width:820px;">
+                <thead>
+                    <tr>
+                        <th>Машина / Модель</th>
+                        <th>Категория</th>
+                        <th>Доставка</th>
+                        <th>Тариф</th>
+                        <th>Статус</th>
+                        <th>Сервисные пометки ТО</th>
+                        <th style="text-align:right;">Действие</th>
+                    </tr>
+                </thead>
+                <tbody id="fleetTableBody">
+                    <tr><td colspan="7" class="muted">Загрузка автопарка...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
 
 </div>
 
-<!-- МОДАЛЬНОЕ ОКНО 1: ОКНО ДОГОВОРА (МЕНЕДЖЕРСКОЕ РЕДАКТИРОВАНИЕ И ВЫПУСК PDF) -->
-<div id="contractModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 hidden">
-    <div class="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[92vh] overflow-y-auto border border-slate-200 p-5 text-xs">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+<div id="contractModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="contractModalTitle">
+    <div class="modal-panel is-wide">
+        <div class="modal-head">
             <div>
-                <span class="text-[10px] font-black text-amber-600 uppercase tracking-wider">Подготовка документов</span>
-                <h3 id="contractModalTitle" class="text-base font-black text-slate-950 mt-0.5">Окно договора аренды</h3>
+                <p>Подготовка документов</p>
+                <h2 id="contractModalTitle">Окно договора аренды</h2>
             </div>
-            <button onclick="closeContractModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold p-1">✕</button>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeContractModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
         </div>
 
-        <form id="contractDataForm" onsubmit="saveAndGenerateDocs(event)" class="mt-3.5 space-y-3.5">
-            <input type="hidden" id="cmOrderId">
+        <form id="contractDataForm" onsubmit="saveAndGenerateDocs(event)">
+            <div class="modal-body">
+                <input type="hidden" id="cmOrderId">
 
-            <div class="grid grid-cols-2 gap-2.5">
-                <div>
-                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Номер договора аренды *</label>
-                    <input type="text" id="cmContractNumber" required class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="cmContractNumber">Номер договора аренды <span class="req">*</span></label>
+                        <input type="text" id="cmContractNumber" required>
+                    </div>
+                    <div class="field">
+                        <label for="cmContractDate">Дата договора <span class="req">*</span></label>
+                        <input type="date" id="cmContractDate" required>
+                    </div>
                 </div>
-                <div>
-                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Дата договора *</label>
-                    <input type="date" id="cmContractDate" required class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium">
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Юридические реквизиты арендатора</p>
+
+                    <div class="form-grid">
+                        <div class="field field-full">
+                            <label for="cmLegalName">Полное наименование организации</label>
+                            <input type="text" id="cmLegalName" placeholder="ОАО «МинскПромСтрой»">
+                        </div>
+                        <div class="field">
+                            <label for="cmUnp">УНП (9 цифр)</label>
+                            <input type="text" id="cmUnp" maxlength="9" placeholder="100123456">
+                        </div>
+                        <div class="field">
+                            <label for="cmLegalAddress">Юридический адрес</label>
+                            <input type="text" id="cmLegalAddress" placeholder="г. Минск, пр-т Независимости, 168">
+                        </div>
+                        <div class="field">
+                            <label for="cmSignatoryName">ФИО подписанта (директор)</label>
+                            <input type="text" id="cmSignatoryName" placeholder="Сидоров П.И.">
+                        </div>
+                        <div class="field">
+                            <label for="cmSignatoryBasis">Основание полномочий</label>
+                            <input type="text" id="cmSignatoryBasis" placeholder="Устава">
+                        </div>
+                    </div>
+
+                    <div class="form-grid form-grid-3" style="margin-top:14px;">
+                        <div class="field">
+                            <label for="cmBankName">Банк заказчика</label>
+                            <input type="text" id="cmBankName" placeholder="ОАО «Приорбанк»">
+                        </div>
+                        <div class="field">
+                            <label for="cmBankBik">БИК банка</label>
+                            <input type="text" id="cmBankBik" placeholder="PJCBBY2X">
+                        </div>
+                        <div class="field">
+                            <label for="cmIban">IBAN расчётный счёт</label>
+                            <input type="text" id="cmIban" placeholder="BY88 PJCB 3012...">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Приёмка техники на стройплощадке (прораб)</p>
+
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="cmForemanName">ФИО ответственного на объекте</label>
+                            <input type="text" id="cmForemanName" placeholder="Ковалев А.С.">
+                        </div>
+                        <div class="field">
+                            <label for="cmForemanPhone">Телефон на объекте</label>
+                            <input type="text" id="cmForemanPhone" placeholder="+375293334455">
+                        </div>
+                        <div class="field field-full">
+                            <label for="cmForemanBasis">Документ полномочий на приёмку</label>
+                            <input type="text" id="cmForemanBasis" placeholder="Спецификации к договору">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <div class="field">
+                        <label for="cmManagerNotes">Служебные примечания диспетчера</label>
+                        <textarea id="cmManagerNotes" rows="2" placeholder="Согласован заезд трала через КПП-2"></textarea>
+                    </div>
                 </div>
             </div>
 
-            <!-- Реквизиты Арендатора -->
-            <div class="p-3 bg-slate-50 rounded-xl space-y-2.5 border border-slate-200/80">
-                <span class="font-bold text-slate-800 text-[10px] uppercase tracking-wider block">Юридические реквизиты Арендатора</span>
-                <div>
-                    <label class="block font-medium text-slate-600 text-[11px] mb-0.5">Полное наименование организации</label>
-                    <input type="text" id="cmLegalName" placeholder="ОАО «МинскПромСтрой»" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                </div>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[11px] mb-0.5">УНП (9 цифр)</label>
-                        <input type="text" id="cmUnp" maxlength="9" placeholder="100123456" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[11px] mb-0.5">Юридический адрес</label>
-                        <input type="text" id="cmLegalAddress" placeholder="г. Минск, пр-т Независимости, 168" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[11px] mb-0.5">ФИО подписанта (директор)</label>
-                        <input type="text" id="cmSignatoryName" placeholder="Сидоров П.И." class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[11px] mb-0.5">Основание полномочий</label>
-                        <input type="text" id="cmSignatoryBasis" placeholder="Устава" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                    </div>
-                </div>
-                <div class="grid grid-cols-3 gap-2">
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[10px] mb-0.5">Банк заказчика</label>
-                        <input type="text" id="cmBankName" placeholder="ОАО «Приорбанк»" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[10px] mb-0.5">БИК банка</label>
-                        <input type="text" id="cmBankBik" placeholder="PJCBBY2X" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[10px] mb-0.5">IBAN расчётный счёт</label>
-                        <input type="text" id="cmIban" placeholder="BY88 PJCB 3012..." class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Прораб на стройплощадке -->
-            <div class="p-3 bg-amber-50/60 rounded-xl space-y-2 border border-amber-200">
-                <span class="font-bold text-amber-950 text-[10px] uppercase tracking-wider block">Приёмка техники на стройплощадке (Прораб)</span>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block font-medium text-amber-900 text-[11px] mb-0.5">ФИО ответственного на объекте</label>
-                        <input type="text" id="cmForemanName" placeholder="Ковалев А.С." class="w-full p-1.5 bg-white border border-amber-200 rounded-lg text-xs">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-amber-900 text-[11px] mb-0.5">Телефон на объекте</label>
-                        <input type="text" id="cmForemanPhone" placeholder="+375293334455" class="w-full p-1.5 bg-white border border-amber-200 rounded-lg text-xs">
-                    </div>
-                </div>
-                <div>
-                    <label class="block font-medium text-amber-900 text-[11px] mb-0.5">Документ полномочий на приёмку</label>
-                    <input type="text" id="cmForemanBasis" placeholder="Спецификации к договору" class="w-full p-1.5 bg-white border border-amber-200 rounded-lg text-xs">
-                </div>
-            </div>
-
-            <!-- Примечания -->
-            <div>
-                <label class="block font-bold text-slate-700 text-[11px] mb-1">Служебные примечания диспетчера</label>
-                <textarea id="cmManagerNotes" rows="2" placeholder="Согласован заезд трала через КПП-2" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"></textarea>
-            </div>
-
-            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
-                <button type="button" onclick="closeContractModal()" class="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 font-bold hover:bg-slate-50 text-xs">
-                    Закрыть
-                </button>
-                <button type="submit" id="genDocsBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-1.5 rounded-lg shadow-xs transition text-xs">
-                    ⚡ Выпустить PDF (Договор, Акты, Счёт Альфа-Банка)
-                </button>
+            <div class="modal-foot">
+                <button type="button" onclick="closeContractModal()" class="btn btn-outline">Закрыть</button>
+                <button type="submit" id="genDocsBtn" class="btn btn-dark">Выпустить PDF (Договор, Акты, Счёт)</button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- МОДАЛЬНОЕ ОКНО 2: ПРИЁМКА НА ОБЪЕКТЕ (ИНСТРУМЕНТАЛЬНЫЙ КОНТРОЛЬ) -->
-<div id="inspectionModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 hidden">
-    <div class="bg-white rounded-xl shadow-xl max-w-md w-full border border-slate-200 p-5 text-xs">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+<div id="inspectionModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="inspModalTitle">
+    <div class="modal-panel is-mid">
+        <div class="modal-head">
             <div>
-                <span class="text-[10px] font-black text-amber-600 uppercase tracking-wider">Инструментальный контроль</span>
-                <h3 id="inspModalTitle" class="text-sm font-black text-slate-950 mt-0.5">Акт приёмки машины</h3>
+                <p>Инструментальный контроль</p>
+                <h2 id="inspModalTitle">Акт приёмки машины</h2>
             </div>
-            <button onclick="closeInspectionModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
-        </div>
-
-        <form id="inspectionForm" onsubmit="submitInspection(event)" class="mt-3 space-y-3">
-            <input type="hidden" id="inspOrderId">
-            <input type="hidden" id="inspItemId">
-
-            <div class="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 text-[11px] leading-relaxed">
-                ℹ️ Замеры моточасов и остатка топлива фиксируются для исключения сливов. Стоимость договора остаётся строго фиксированной.
-            </div>
-
-            <div class="grid grid-cols-2 gap-2.5">
-                <div>
-                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Счётчик моточасов (м/ч) *</label>
-                    <input type="number" step="0.1" id="inspHourMeter" required placeholder="1520.0" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium">
-                </div>
-                <div>
-                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Топливо в баке (литры) *</label>
-                    <input type="number" step="0.1" id="inspFuelLiters" required placeholder="300.0" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium">
-                </div>
-            </div>
-
-            <div>
-                <label class="block font-bold text-slate-700 text-[11px] mb-1">Замечания при осмотре / дефекты</label>
-                <textarea id="inspDefects" rows="2" placeholder="Замечаний нет. Гидравлика сухая, бак опечатан" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"></textarea>
-            </div>
-
-            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
-                <button type="button" onclick="closeInspectionModal()" class="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 font-bold hover:bg-slate-50 text-xs">
-                    Отмена
-                </button>
-                <button type="submit" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-1.5 rounded-lg shadow-xs transition text-xs">
-                    Зафиксировать в Акте
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- МОДАЛЬНОЕ ОКНО 3: ПЕРЕВОД ТЕХНИКИ НА ТО / РЕМОНТ (ВАРИАНТ Б) -->
-<div id="maintModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 hidden">
-    <div class="bg-white rounded-xl shadow-xl max-w-sm w-full border border-slate-200 p-5 text-xs">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h3 id="maintModalTitle" class="text-sm font-black text-slate-950">Отправка на ТО / Ремонт</h3>
-            <button onclick="closeMaintModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
-        </div>
-
-        <form id="maintForm" onsubmit="submitMaintenance(event)" class="mt-3 space-y-3">
-            <input type="hidden" id="maintEquipId">
-            <input type="hidden" id="maintTargetStatus">
-
-            <div>
-                <label class="block font-bold text-slate-700 text-[11px] mb-1">Причина обслуживания / регламент ТО</label>
-                <textarea id="maintNotes" rows="3" required placeholder="Плановая замена гидравлического масла, фильтров..." class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"></textarea>
-            </div>
-
-            <div class="flex justify-end space-x-2 pt-2">
-                <button type="button" onclick="closeMaintModal()" class="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 font-bold hover:bg-slate-50">Отмена</button>
-                <button type="submit" class="bg-rose-600 hover:bg-rose-500 text-white font-bold px-4 py-1.5 rounded-lg shadow-xs transition">
-                    Подтвердить перевод на ТО
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- МОДАЛЬНОЕ ОКНО 4: ДЕТАЛИ БРОНИРОВАНИЯ ИЗ ШАХМАТКИ (TIMELINE MODAL) -->
-<div id="bookingDetailModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 hidden">
-    <div class="bg-white rounded-xl shadow-xl max-w-md w-full border border-slate-200 p-5 text-xs">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-            <div>
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Детализация бронирования</span>
-                <h3 id="tdModalOrderNum" class="text-sm font-black text-slate-950">Заказ #ORD-...</h3>
-            </div>
-            <button onclick="closeBookingDetailModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
-        </div>
-
-        <div class="space-y-2 text-xs">
-            <div class="flex justify-between py-1 border-b border-slate-100">
-                <span class="text-slate-500">Машина:</span>
-                <span id="tdModalEquip" class="font-bold text-slate-900">—</span>
-            </div>
-            <div class="flex justify-between py-1 border-b border-slate-100">
-                <span class="text-slate-500">Заказчик:</span>
-                <span id="tdModalClient" class="font-bold text-slate-900">—</span>
-            </div>
-            <div class="flex justify-between py-1 border-b border-slate-100">
-                <span class="text-slate-500">Период аренды:</span>
-                <span id="tdModalDates" class="font-mono font-bold text-slate-900">—</span>
-            </div>
-            <div class="py-1 border-b border-slate-100">
-                <span class="text-slate-500 block mb-0.5">Адрес стройплощадки:</span>
-                <span id="tdModalAddress" class="font-medium text-slate-800 text-[11px]">—</span>
-            </div>
-            <div class="flex justify-between py-1 border-b border-slate-100">
-                <span class="text-slate-500">Текущий статус:</span>
-                <span id="tdModalStatus" class="font-bold text-slate-900">—</span>
-            </div>
-        </div>
-
-        <div class="flex justify-end pt-3">
-            <button type="button" onclick="closeBookingDetailModal()" class="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg text-xs">
-                Закрыть
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeInspectionModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
             </button>
+        </div>
+
+        <form id="inspectionForm" onsubmit="submitInspection(event)">
+            <div class="modal-body">
+                <input type="hidden" id="inspOrderId">
+                <input type="hidden" id="inspItemId">
+
+                <p class="notice">
+                    Замеры моточасов и остатка топлива фиксируются для исключения сливов. Стоимость договора остаётся строго фиксированной.
+                </p>
+
+                <div class="form-grid" style="margin-top:14px;">
+                    <div class="field">
+                        <label for="inspHourMeter">Счётчик моточасов (м/ч) <span class="req">*</span></label>
+                        <input type="number" step="0.1" id="inspHourMeter" required placeholder="1520.0">
+                    </div>
+                    <div class="field">
+                        <label for="inspFuelLiters">Топливо в баке (литры) <span class="req">*</span></label>
+                        <input type="number" step="0.1" id="inspFuelLiters" required placeholder="300.0">
+                    </div>
+                </div>
+
+                <div class="field" style="margin-top:14px;">
+                    <label for="inspDefects">Замечания при осмотре / дефекты</label>
+                    <textarea id="inspDefects" rows="2" placeholder="Замечаний нет. Гидравлика сухая, бак опечатан"></textarea>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" onclick="closeInspectionModal()" class="btn btn-outline">Отмена</button>
+                <button type="submit" class="btn btn-dark">Зафиксировать в Акте</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="maintModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="maintModalTitle">
+    <div class="modal-panel is-narrow">
+        <div class="modal-head">
+            <div>
+                <p>Сервис</p>
+                <h2 id="maintModalTitle">Отправка на ТО / Ремонт</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeMaintModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <form id="maintForm" onsubmit="submitMaintenance(event)">
+            <div class="modal-body">
+                <input type="hidden" id="maintEquipId">
+                <input type="hidden" id="maintTargetStatus">
+
+                <div class="field">
+                    <label for="maintNotes">Причина обслуживания / регламент ТО</label>
+                    <textarea id="maintNotes" rows="3" required placeholder="Плановая замена гидравлического масла, фильтров..."></textarea>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" onclick="closeMaintModal()" class="btn btn-outline">Отмена</button>
+                <button type="submit" class="btn is-danger">Подтвердить перевод на ТО</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="bookingDetailModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="tdModalOrderNum">
+    <div class="modal-panel is-mid">
+        <div class="modal-head">
+            <div>
+                <p>Детализация бронирования</p>
+                <h2 id="tdModalOrderNum">Заказ #ORD-...</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeBookingDetailModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="modal-body">
+            <table class="data-table" style="min-width:0;">
+                <tbody>
+                    <tr>
+                        <td>Машина</td>
+                        <td id="tdModalEquip">—</td>
+                    </tr>
+                    <tr>
+                        <td>Заказчик</td>
+                        <td id="tdModalClient">—</td>
+                    </tr>
+                    <tr>
+                        <td>Период аренды</td>
+                        <td id="tdModalDates" class="mono">—</td>
+                    </tr>
+                    <tr>
+                        <td>Адрес стройплощадки</td>
+                        <td id="tdModalAddress">—</td>
+                    </tr>
+                    <tr>
+                        <td>Текущий статус</td>
+                        <td id="tdModalStatus">—</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="modal-foot">
+            <button type="button" onclick="closeBookingDetailModal()" class="btn btn-dark">Закрыть</button>
         </div>
     </div>
 </div>
@@ -414,6 +402,13 @@
     let currentStatusFilter = '';
     let cachedOrders = [];
 
+    function localIsoDate(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
     function updateLiveTime() {
         const now = new Date();
         document.getElementById('currentTime').textContent = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -421,24 +416,25 @@
     setInterval(updateLiveTime, 1000);
     updateLiveTime();
 
+    function setDispatcherTab(button, active) {
+        button.className = 'ws-tab' + (active ? ' is-active' : '');
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+
     function switchTab(tabId) {
         document.getElementById('ordersTab').classList.add('hidden');
         document.getElementById('fleetTab').classList.add('hidden');
         document.getElementById('timelineTab').classList.add('hidden');
 
-        document.getElementById('tabBtnOrders').className = 'tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition';
-        document.getElementById('tabBtnFleet').className = 'tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition';
-        document.getElementById('tabBtnTimeline').className = 'tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition';
+        setDispatcherTab(document.getElementById('tabBtnOrders'), tabId === 'ordersTab');
+        setDispatcherTab(document.getElementById('tabBtnFleet'), tabId === 'fleetTab');
+        setDispatcherTab(document.getElementById('tabBtnTimeline'), tabId === 'timelineTab');
 
         document.getElementById(tabId).classList.remove('hidden');
 
-        if (tabId === 'ordersTab') {
-            document.getElementById('tabBtnOrders').className = 'tab-btn px-4 py-2 font-bold text-xs border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition';
-        } else if (tabId === 'fleetTab') {
-            document.getElementById('tabBtnFleet').className = 'tab-btn px-4 py-2 font-bold text-xs border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition';
+        if (tabId === 'fleetTab') {
             loadFleetTable();
         } else if (tabId === 'timelineTab') {
-            document.getElementById('tabBtnTimeline').className = 'tab-btn px-4 py-2 font-bold text-xs border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition';
             loadTimeline();
         }
     }
@@ -451,7 +447,6 @@
             return;
         }
 
-        // 1. Загрузка KPI метрик
         try {
             const statsRes = await apiFetch('/api/v1/admin/dashboard-stats');
             if (statsRes.ok) {
@@ -475,7 +470,6 @@
             console.error('Failed to load stats', e);
         }
 
-        // 2. Загрузка заказов
         try {
             const ordRes = await apiFetch('/api/v1/orders');
             if (ordRes.ok) {
@@ -487,7 +481,6 @@
             console.error('Failed to load orders', e);
         }
 
-        // Deep-linking URL params for tab switching and modals
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.has('tab')) {
             const tab = urlParams.get('tab');
@@ -519,12 +512,17 @@
         }
     }
 
-    function filterOrders(st) {
+    function filterOrders(st, button) {
         currentStatusFilter = st;
+        const target = button || window.event?.target;
         document.querySelectorAll('.status-btn').forEach(btn => {
-            btn.className = 'status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200';
+            btn.className = 'status-btn';
+            btn.setAttribute('aria-pressed', 'false');
         });
-        event.target.className = 'status-btn active-st px-2.5 py-1 rounded-md text-xs font-bold bg-slate-900 text-white';
+        if (target) {
+            target.className = 'status-btn is-active';
+            target.setAttribute('aria-pressed', 'true');
+        }
         renderDispatcherOrders();
     }
 
@@ -536,118 +534,99 @@
         }
 
         if (filtered.length === 0) {
-            container.innerHTML = '<div class="text-center py-8 text-slate-400 text-xs">Нет заявок по выбранному фильтру</div>';
+            container.innerHTML = '<div class="loading-block">Нет заявок по выбранному фильтру</div>';
             return;
         }
 
         container.innerHTML = filtered.map(ord => {
-            // Кнопки управления статусом заказа
             let actionsHtml = '';
             if (ord.status === 'UNDER_REVIEW' || ord.status === 'PENDING') {
                 actionsHtml = `
-                    <button onclick="approveOrder(${ord.id})" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs shadow-xs transition">
-                        ✓ Одобрить заявку
-                    </button>
-                    <button onclick="rejectOrder(${ord.id})" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1.5 rounded-lg text-xs border border-rose-200 transition">
-                        ✕ Отклонить
-                    </button>
+                    <button type="button" onclick="approveOrder(${ord.id})" class="btn is-ok is-small">Одобрить заявку</button>
+                    <button type="button" onclick="rejectOrder(${ord.id})" class="btn btn-outline is-small text-danger">Отклонить</button>
                 `;
             } else if (ord.status === 'APPROVED') {
                 actionsHtml = `
-                    <button onclick="updateOrderStatus(${ord.id}, 'IN_PROGRESS')" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs shadow-xs transition">
-                        🚚 Техника на объекте (В работу)
-                    </button>
+                    <button type="button" onclick="updateOrderStatus(${ord.id}, 'IN_PROGRESS')" class="btn is-info is-small">Техника на объекте (В работу)</button>
                 `;
             } else if (ord.status === 'IN_PROGRESS') {
                 actionsHtml = `
-                    <button onclick="updateOrderStatus(${ord.id}, 'COMPLETED')" class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg text-xs shadow-xs transition">
-                        🏁 Завершить аренду
-                    </button>
+                    <button type="button" onclick="updateOrderStatus(${ord.id}, 'COMPLETED')" class="btn btn-dark is-small">Завершить аренду</button>
                 `;
             }
 
-            // Документы машинистов
             const docsReviewHtml = ord.items.filter(it => it.without_operator).map(it => {
                 if (!it.operator_document_url) {
-                    return `<div class="text-[11px] text-rose-600 font-bold">⚠️ Удостоверение для '${it.equipment?.name}' не прикреплено клиентом</div>`;
+                    return `<div class="doc-missing">Удостоверение для «${it.equipment?.name}» не прикреплено клиентом</div>`;
                 }
                 const isVerified = it.operator_document_status === 'VERIFIED';
                 return `
-                    <div class="flex items-center justify-between p-2 bg-amber-50/70 border border-amber-200 rounded-lg text-xs">
-                        <div class="flex items-center gap-2">
-                            <span>📄 Права машиниста (${it.equipment?.name}):</span>
-                            <button onclick="openFileWithAuth('/api/v1/orders/${ord.id}/items/${it.id}/document')" class="text-blue-600 hover:underline font-bold cursor-pointer">Смотреть скан</button>
-                            <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${isVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                                ${it.operator_document_status}
-                            </span>
+                    <div class="doc-review">
+                        <div class="doc-review-main">
+                            <span>Права машиниста (${it.equipment?.name}):</span>
+                            <button type="button" onclick="openFileWithAuth('/api/v1/orders/${ord.id}/items/${it.id}/document')" class="btn is-link">Смотреть скан</button>
+                            <span class="badge ${isVerified ? 'is-ok' : 'is-warn'}">${it.operator_document_status}</span>
                         </div>
-                        <div class="flex items-center gap-1">
-                            <button onclick="verifyDoc(${ord.id}, ${it.id}, 'VERIFIED')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2 py-0.5 rounded text-[10px] font-bold">
-                                ✓ Подтвердить
-                            </button>
-                            <button onclick="verifyDoc(${ord.id}, ${it.id}, 'REJECTED')" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2 py-0.5 rounded text-[10px] font-bold">
-                                ✕ Отклонить
-                            </button>
+                        <div class="doc-inline">
+                            <button type="button" onclick="verifyDoc(${ord.id}, ${it.id}, 'VERIFIED')" class="btn is-ok is-small">Подтвердить</button>
+                            <button type="button" onclick="verifyDoc(${ord.id}, ${it.id}, 'REJECTED')" class="btn btn-outline is-small text-danger">Отклонить</button>
                         </div>
                     </div>
                 `;
             }).join('');
 
-            // Счета и оплата в Альфа-Банке
             let paymentActionHtml = '';
             const inv = ord.invoices && ord.invoices.length > 0 ? ord.invoices[0] : null;
             if (inv) {
                 if (inv.status === 'ISSUED') {
                     paymentActionHtml = `
-                        <button onclick="recordPayment(${inv.id}, '${inv.invoice_number}')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold px-2.5 py-1.5 rounded-lg text-xs transition">
-                            💳 Зафиксировать оплату в Альфа-Банке (${inv.amount.toFixed(2)} BYN)
+                        <button type="button" onclick="recordPayment(${inv.id}, '${inv.invoice_number}')" class="btn is-ok is-small">
+                            Зафиксировать оплату (${inv.amount.toFixed(2)} BYN)
                         </button>
                     `;
                 } else if (inv.status === 'PAID') {
                     paymentActionHtml = `
-                        <span class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-md text-xs font-bold">
-                            ✓ Счёт оплачен (${inv.payment_date ? new Date(inv.payment_date).toLocaleDateString() : 'Альфа-Банк'})
+                        <span class="badge is-ok">
+                            Счёт оплачен (${inv.payment_date ? new Date(inv.payment_date).toLocaleDateString() : 'Альфа-Банк'})
                         </span>
                     `;
                 }
             }
 
             return `
-                <div class="border border-slate-200 rounded-xl p-4 hover:border-slate-300 transition bg-white shadow-2xs">
-                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-2.5 border-b border-slate-100 gap-2">
-                        <div class="flex items-center gap-2.5">
-                            <h4 class="text-sm font-black text-slate-950">#${ord.order_number}</h4>
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-white">${ord.status}</span>
-                            <span class="text-xs text-slate-600 font-semibold">${ord.client_legal_name || (ord.user ? ord.user.full_name_or_company : ord.contact_name)}</span>
+                <div class="queue-card">
+                    <div class="queue-head">
+                        <div class="queue-head-main">
+                            <h4 class="order-number">#${ord.order_number}</h4>
+                            <span class="badge is-dark">${ord.status}</span>
+                            <span class="text-muted">${ord.client_legal_name || (ord.user ? ord.user.full_name_or_company : ord.contact_name)}</span>
                         </div>
-                        <div class="text-right">
-                            <span class="text-sm font-black text-slate-950">${ord.total_cost.toFixed(2)} BYN</span>
+                        <div class="order-sum">
+                            <strong>${ord.total_cost.toFixed(2)} BYN</strong>
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 py-2.5 text-xs text-slate-600">
-                        <div><b class="text-slate-800">Объект:</b> ${ord.site_address}</div>
-                        <div><b class="text-slate-800">Подача:</b> ${new Date(ord.delivery_datetime).toLocaleString('ru-RU')}</div>
-                        <div><b class="text-slate-800">Контакт:</b> ${ord.contact_name} (${ord.contact_phone})</div>
+                    <div class="queue-meta">
+                        <div><b>Объект</b>${ord.site_address}</div>
+                        <div><b>Подача</b>${new Date(ord.delivery_datetime).toLocaleString('ru-RU')}</div>
+                        <div><b>Контакт</b>${ord.contact_name} (${ord.contact_phone})</div>
                     </div>
 
-                    <!-- Документы машинистов на проверку -->
-                    ${docsReviewHtml ? `<div class="my-2 space-y-1">${docsReviewHtml}</div>` : ''}
+                    ${docsReviewHtml ? `<div style="margin:4px 0 8px;">${docsReviewHtml}</div>` : ''}
 
-                    <!-- Панель инструментов диспетчера -->
-                    <div class="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <button onclick="openContractModal(${ord.id})" class="bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold px-2.5 py-1.5 rounded-lg text-xs shadow-2xs transition">
-                                ⚙️ Окно договора и PDF
+                    <div class="queue-tools">
+                        <div class="queue-tools-group">
+                            <button type="button" onclick="openContractModal(${ord.id})" class="btn btn-outline is-small">
+                                Окно договора и PDF
                             </button>
                             ${ord.items.map(it => `
-                                <button onclick="openInspectionModal(${ord.id}, ${it.id}, '${it.equipment?.name || 'Техника'}')" class="bg-white hover:bg-slate-50 text-amber-800 border border-amber-300 font-bold px-2.5 py-1.5 rounded-lg text-xs shadow-2xs transition">
-                                    🚚 Приёмка (${it.equipment?.name})
+                                <button type="button" onclick="openInspectionModal(${ord.id}, ${it.id}, '${it.equipment?.name || 'Техника'}')" class="btn btn-outline is-small text-warn">
+                                    Приёмка (${it.equipment?.name})
                                 </button>
                             `).join('')}
                             ${paymentActionHtml}
                         </div>
-                        <div class="flex items-center gap-1.5">
+                        <div class="queue-tools-group">
                             ${actionsHtml}
                         </div>
                     </div>
@@ -734,7 +713,7 @@
 
             document.getElementById('cmOrderId').value = ord.id;
             document.getElementById('cmContractNumber').value = ord.contract_number || `АР-2026/10-${ord.id.toString().padStart(4, '0')}`;
-            document.getElementById('cmContractDate').value = ord.contract_date || new Date().toISOString().split('T')[0];
+            document.getElementById('cmContractDate').value = ord.contract_date || localIsoDate(new Date());
             document.getElementById('cmLegalName').value = ord.client_legal_name || (ord.user ? ord.user.full_name_or_company : '');
             document.getElementById('cmUnp').value = ord.client_unp || (ord.user ? ord.user.unp || '' : '');
             document.getElementById('cmLegalAddress').value = ord.client_legal_address || 'г. Минск, Республика Беларусь';
@@ -799,7 +778,7 @@
             showToast(e.message, 'error');
         } finally {
             btn.disabled = false;
-            btn.textContent = '⚡ Выпустить PDF';
+            btn.textContent = 'Выпустить PDF (Договор, Акты, Счёт)';
         }
     }
 
@@ -840,7 +819,6 @@
         }
     }
 
-    // 2. Шахматка занятости техники (Timeline - Вариант А: Интерактивный Timeline по дням)
     window.timelineBookingsCache = [];
 
     async function loadTimeline() {
@@ -851,27 +829,25 @@
             if (!res.ok) throw new Error('Ошибка получения шахматки');
             const items = await res.json();
 
-            // Генерируем даты на 10 дней вперёд начиная с сегодняшнего дня
             const days = [];
             const today = new Date();
             for (let i = 0; i < 10; i++) {
                 const d = new Date(today);
                 d.setDate(d.getDate() + i);
-                const iso = d.toISOString().split('T')[0];
+                const iso = localIsoDate(d);
                 const dayLabel = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
                 const weekday = d.toLocaleDateString('ru-RU', { weekday: 'short' });
                 days.push({ iso, dayLabel, weekday });
             }
 
-            // Заголовок календарной шкалы дней
             const headerDaysHtml = `
-                <div class="hidden sm:flex items-center gap-1.5 pb-2 mb-2 border-b border-slate-200 text-[11px] font-bold text-slate-500">
-                    <div class="w-48 shrink-0">Техника парка</div>
-                    <div class="flex-1 flex gap-1">
+                <div class="timeline-head">
+                    <div class="timeline-head-label">Техника парка</div>
+                    <div class="timeline-days">
                         ${days.map(d => `
-                            <div class="flex-1 text-center py-1 bg-slate-50 border border-slate-200 rounded">
-                                <span class="block text-[9px] uppercase text-slate-400 font-semibold">${d.weekday}</span>
-                                <span class="font-bold text-slate-800 text-[10px]">${d.dayLabel}</span>
+                            <div class="timeline-day">
+                                <span>${d.weekday}</span>
+                                <strong>${d.dayLabel}</strong>
                             </div>
                         `).join('')}
                     </div>
@@ -881,36 +857,32 @@
             container.innerHTML = headerDaysHtml + items.map(eq => {
                 const isMaint = eq.current_status === 'MAINTENANCE';
 
-                // Сетка дней для данной единицы техники
                 const dayCellsHtml = days.map(d => {
                     if (isMaint) {
-                        return `<div class="flex-1 py-1.5 text-center bg-rose-100 text-rose-800 border border-rose-300 rounded text-[10px] font-bold select-none" title="Техническое обслуживание">ТО</div>`;
+                        return `<div class="timeline-cell is-maint" data-day="${d.dayLabel}" title="Техническое обслуживание">ТО</div>`;
                     }
-                    // Проверяем, попадает ли день в диапазон бронирования
                     const matchedBooking = (eq.bookings || []).find(b => b.start_date <= d.iso && d.iso <= b.end_date);
                     if (matchedBooking) {
                         const cacheIdx = window.timelineBookingsCache.length;
                         window.timelineBookingsCache.push({ booking: matchedBooking, equipName: eq.equipment_name });
                         return `
                             <div onclick="showBookingDetailById(${cacheIdx})"
-                                 class="flex-1 py-1.5 text-center bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold cursor-pointer transition shadow-2xs truncate px-0.5"
+                                 class="timeline-cell is-busy"
+                                 data-day="${d.dayLabel}"
                                  title="Заказ #${matchedBooking.order_number}: ${matchedBooking.client_name} (${matchedBooking.order_status})">
                                 #${matchedBooking.order_number.slice(-4)}
                             </div>
                         `;
                     }
-                    return `<div class="flex-1 py-1.5 text-center bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold select-none" title="Свободна для выезда">✓</div>`;
+                    return `<div class="timeline-cell is-free" data-day="${d.dayLabel}" title="Свободна для выезда">Свободна</div>`;
                 }).join('');
 
-                // Список активных заказов списком под полосой дней
                 let bookingsListHtml = '';
                 if (isMaint) {
                     bookingsListHtml = `
-                        <div class="p-2 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-between text-xs mt-2">
-                            <span class="text-rose-800 font-semibold flex items-center gap-1.5">
-                                <span>🛠️</span> Машина на техническом обслуживании / ремонте (бронирование закрыто)
-                            </span>
-                            <span class="bg-rose-600 text-white font-bold text-[9px] px-2 py-0.5 rounded">MAINTENANCE</span>
+                        <div class="timeline-note">
+                            <span>Машина на техническом обслуживании / ремонте (бронирование закрыто)</span>
+                            <span class="badge is-danger">MAINTENANCE</span>
                         </div>
                     `;
                 } else if (eq.bookings && eq.bookings.length > 0) {
@@ -918,59 +890,52 @@
                         const cacheIdx = window.timelineBookingsCache.length;
                         window.timelineBookingsCache.push({ booking: b, equipName: eq.equipment_name });
                         return `
-                            <div onclick="showBookingDetailById(${cacheIdx})"
-                                 class="p-2.5 bg-blue-50/70 hover:bg-blue-100 border border-blue-200 rounded-lg flex flex-col sm:flex-row justify-between sm:items-center text-xs cursor-pointer transition shadow-2xs gap-1 mt-1.5">
-                                <div class="flex items-center gap-2">
-                                    <span class="w-2 h-2 rounded-full bg-blue-600"></span>
-                                    <span class="font-bold text-blue-950 font-mono text-[11px]">${b.start_date} — ${b.end_date}</span>
-                                    <span class="text-slate-500 font-medium text-[11px]">(${b.shifts_count} см)</span>
-                                    <span class="font-semibold text-slate-900">#${b.order_number}</span>
-                                    <span class="text-slate-600">(${b.client_name})</span>
+                            <div onclick="showBookingDetailById(${cacheIdx})" class="booking-line">
+                                <div class="booking-line-main">
+                                    <span class="legend-dot is-busy"></span>
+                                    <span class="mono">${b.start_date} — ${b.end_date}</span>
+                                    <span class="text-muted">(${b.shifts_count} см)</span>
+                                    <span>#${b.order_number}</span>
+                                    <span class="text-muted">(${b.client_name})</span>
                                 </div>
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[11px] text-slate-600 truncate max-w-xs">📍 ${b.site_address}</span>
-                                    <span class="bg-blue-600 text-white font-bold text-[9px] px-1.5 py-0.2 rounded">
-                                        ${b.order_status}
-                                    </span>
+                                <div class="booking-line-note">
+                                    <span>${b.site_address}</span>
+                                    <span class="badge is-info">${b.order_status}</span>
                                 </div>
                             </div>
                         `;
                     }).join('');
                 } else {
                     bookingsListHtml = `
-                        <div class="p-1.5 bg-emerald-50/50 border border-emerald-100 rounded-lg text-emerald-800 text-[11px] font-medium flex items-center justify-between mt-2">
-                            <span>✓ Машина свободна и готова к подаче на строительные объекты Минска</span>
-                            <span class="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.2 rounded">AVAILABLE</span>
+                        <div class="timeline-note">
+                            <span>Машина свободна и готова к подаче на строительные объекты Минска</span>
+                            <span class="badge is-ok">AVAILABLE</span>
                         </div>
                     `;
                 }
 
                 return `
-                    <div class="p-3 rounded-xl border ${isMaint ? 'border-rose-200 bg-rose-50/15' : 'border-slate-200 bg-white'} shadow-2xs mb-3">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                            <div class="flex items-center gap-2">
-                                <span class="font-black text-xs text-slate-950">${eq.equipment_name}</span>
-                                <span class="text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded font-medium">${eq.category_name}</span>
+                    <div class="timeline-card ${isMaint ? 'is-maint' : ''}">
+                        <div class="timeline-card-head">
+                            <div class="timeline-card-title">
+                                <strong>${eq.equipment_name}</strong>
+                                <span class="badge">${eq.category_name}</span>
                             </div>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded ${isMaint ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'}">
-                                ${eq.current_status}
-                            </span>
+                            <span class="badge ${isMaint ? 'is-danger' : 'is-ok'}">${eq.current_status}</span>
                         </div>
-                        
-                        <!-- Календарная шкала по дням -->
-                        <div class="flex gap-1 py-1">
+
+                        <div class="timeline-days-row">
                             ${dayCellsHtml}
                         </div>
 
-                        <!-- Детали заказов -->
-                        <div>
+                        <div class="timeline-bookings">
                             ${bookingsListHtml}
                         </div>
                     </div>
                 `;
             }).join('');
         } catch(e) {
-            container.innerHTML = `<div class="text-rose-600 text-xs text-center py-6">${e.message}</div>`;
+            container.innerHTML = `<div class="loading-block text-danger">${e.message}</div>`;
         }
     }
 
@@ -991,7 +956,6 @@
         document.getElementById('bookingDetailModal').classList.add('hidden');
     }
 
-    // 3. Таблица парка техники и управление ТО (Вариант Б)
     async function loadFleetTable() {
         try {
             const res = await apiFetch('/api/v1/equipment?page_size=50');
@@ -1004,34 +968,34 @@
                 let actionBtn = '';
 
                 if (eq.status === 'AVAILABLE') {
-                    statusBadge = '<span class="bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold px-2 py-0.5 rounded text-[10px]">В строю</span>';
+                    statusBadge = '<span class="badge is-ok">В строю</span>';
                     actionBtn = `
-                        <button onclick="openMaintModal(${eq.id}, '${eq.name}', 'MAINTENANCE')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2 py-1 rounded text-[11px] transition">
-                            🛠️ На ТО / Ремонт
+                        <button type="button" onclick="openMaintModal(${eq.id}, '${eq.name}', 'MAINTENANCE')" class="btn btn-outline is-small text-warn">
+                            На ТО / Ремонт
                         </button>
                     `;
                 } else if (eq.status === 'MAINTENANCE') {
-                    statusBadge = '<span class="bg-rose-100 text-rose-800 border border-rose-300 font-bold px-2 py-0.5 rounded text-[10px]">На ТО / Ремонте</span>';
+                    statusBadge = '<span class="badge is-danger">На ТО / Ремонте</span>';
                     actionBtn = `
-                        <button onclick="setMaintenanceStatus(${eq.id}, 'AVAILABLE')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1 rounded text-[11px] shadow-xs transition">
-                            ✓ Вернуть в строй
+                        <button type="button" onclick="setMaintenanceStatus(${eq.id}, 'AVAILABLE')" class="btn is-ok is-small">
+                            Вернуть в строй
                         </button>
                     `;
                 } else {
-                    statusBadge = `<span class="bg-slate-100 text-slate-800 font-bold px-2 py-0.5 rounded text-[10px]">${eq.status}</span>`;
+                    statusBadge = `<span class="badge">${eq.status}</span>`;
                 }
 
                 const maintNotes = eq.specifications && eq.specifications.maintenance_notes ? eq.specifications.maintenance_notes : '—';
 
                 return `
-                    <tr class="border-b border-slate-100 hover:bg-slate-50/60">
-                        <td class="py-2.5 font-bold text-slate-900">${eq.name}</td>
-                        <td class="py-2.5 text-slate-600">${eq.category ? eq.category.name : '—'}</td>
-                        <td class="py-2.5 text-slate-600">${eq.delivery_type === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом'}</td>
-                        <td class="py-2.5 font-bold text-slate-900">${eq.price_per_shift.toFixed(2)} BYN</td>
-                        <td class="py-2.5">${statusBadge}</td>
-                        <td class="py-2.5 text-slate-500 italic max-w-xs truncate">${maintNotes}</td>
-                        <td class="py-2.5 text-right">${actionBtn}</td>
+                    <tr>
+                        <td>${eq.name}</td>
+                        <td>${eq.category ? eq.category.name : '—'}</td>
+                        <td>${eq.delivery_type === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом'}</td>
+                        <td class="num">${eq.price_per_shift.toFixed(2)} BYN</td>
+                        <td>${statusBadge}</td>
+                        <td class="muted">${maintNotes}</td>
+                        <td class="num">${actionBtn}</td>
                     </tr>
                 `;
             }).join('');
