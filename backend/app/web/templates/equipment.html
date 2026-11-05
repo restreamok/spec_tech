@@ -43,13 +43,22 @@
                 <strong>{{ equipment.price_per_shift|price }}</strong>
                 <span>BYN / смена</span>
             </div>
+            <p class="detail-price-secondary">
+                По часам: <strong>{{ equipment.price_per_hour|price }} BYN / час</strong> · от 2 до 12 ч
+            </p>
+            {% set hourly_eight = equipment.price_per_hour * 8 %}
+            {% if hourly_eight > equipment.price_per_shift %}
+            <p class="detail-savings">Смена выгоднее на {{ (hourly_eight - equipment.price_per_shift)|price }} BYN</p>
+            {% endif %}
 
             <div class="detail-actions">
-                <a class="btn btn-dark" href="/catalog?selected={{ equipment.id }}">Выбрать даты</a>
+                <button type="button" class="btn btn-dark" id="bookDatesBtn">Выбрать даты</button>
                 <button type="button" class="btn btn-outline" id="addToCartBtn"
                         data-id="{{ equipment.id }}"
                         data-name="{{ equipment.name }}"
+                        data-status="{{ equipment.status.value }}"
                         data-price="{{ equipment.price_per_shift }}"
+                        data-price-hour="{{ equipment.price_per_hour }}"
                         data-delivery-price="{{ equipment.delivery_price }}"
                         data-delivery="{{ equipment.delivery_type.value if equipment.delivery_type else '' }}"
                         data-without-op="{{ 'true' if equipment.allow_without_operator else 'false' }}"
@@ -86,7 +95,11 @@
                 {% endif %}
                 <li>
                     <span class="note-key">Смена</span>
-                    <span>8 часов. Переработка — {{ equipment.price_per_hour|price }} BYN / час.</span>
+                    <span>8 часов. Переработка — {{ (equipment.overtime_hour_rate or equipment.price_per_hour)|price }} BYN / час.</span>
+                </li>
+                <li>
+                    <span class="note-key">По часам</span>
+                    <span>{{ equipment.price_per_hour|price }} BYN / час · минимум 2 ч, максимум 12 ч, с 08:00 до 20:00. В стоимость входит только работа на объекте, подача — отдельно.</span>
                 </li>
             </ul>
         </div>
@@ -129,8 +142,21 @@
                     <h3><a href="/equipment/{{ eq.id }}">{{ eq.name }}</a></h3>
                     <p class="eq-specs">{{ eq|spec_summary }}</p>
                     <div class="eq-foot">
-                        <div class="price"><strong>{{ eq.price_per_shift|price }}</strong><span>BYN / смена</span></div>
-                        <a class="btn btn-outline btn-sm" href="/catalog?selected={{ eq.id }}">Выбрать даты</a>
+                        <div class="price">
+                            <strong>{{ eq.price_per_shift|price }}</strong><span>BYN / смена</span>
+                            <div class="price-secondary">или <strong>{{ eq.price_per_hour|price }} BYN / час</strong></div>
+                        </div>
+                        <button type="button" class="btn btn-outline btn-sm" data-book-related
+                                data-id="{{ eq.id }}"
+                                data-name="{{ eq.name }}"
+                                data-status="{{ eq.status.value }}"
+                                data-price="{{ eq.price_per_shift }}"
+                                data-price-hour="{{ eq.price_per_hour }}"
+                                data-delivery-price="{{ eq.delivery_price }}"
+                                data-delivery="{{ eq.delivery_type.value if eq.delivery_type else '' }}"
+                                data-without-op="{{ 'true' if eq.allow_without_operator else 'false' }}"
+                                data-required-doc="{{ eq.operator_required_doc or '' }}"
+                                data-category="{{ eq.category.name if eq.category else 'Спецтехника' }}">Выбрать даты</button>
                     </div>
                 </div>
             </article>
@@ -139,9 +165,11 @@
     </section>
     {% endif %}
 </div>
+{% include "partials/_booking_modal.html" %}
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/v2/booking.js?v=20261104a"></script>
 <script>
     (() => {
         const mainImage = document.getElementById('detailMainImage');
@@ -153,6 +181,40 @@
         });
 
         const button = document.getElementById('addToCartBtn');
+
+        function bookingData(dataset) {
+            return {
+                id: Number(dataset.id),
+                name: dataset.name,
+                price: Number(dataset.price),
+                price_hour: Number(dataset.priceHour),
+                delivery_price: Number(dataset.deliveryPrice),
+                delivery_type: dataset.delivery || '',
+                allow_without_operator: dataset.withoutOp === 'true',
+                required_doc: dataset.requiredDoc || '',
+                status: dataset.status,
+                category_name: dataset.category || 'Спецтехника'
+            };
+        }
+
+        function openBooking(dataset) {
+            const data = bookingData(dataset);
+            if (data.status === 'MAINTENANCE') {
+                window.showToast('Машина на техническом обслуживании. Выберите другую единицу.', 'warning');
+                return;
+            }
+            window.STA.booking.open(data);
+        }
+
+        const bookButton = document.getElementById('bookDatesBtn');
+        if (button && bookButton) {
+            bookButton.addEventListener('click', () => openBooking(button.dataset));
+        }
+
+        document.querySelectorAll('[data-book-related]').forEach((relatedButton) => {
+            relatedButton.addEventListener('click', () => openBooking(relatedButton.dataset));
+        });
+
         if (!button) return;
 
         function syncState() {
@@ -167,6 +229,7 @@
                 id: Number(button.dataset.id),
                 name: button.dataset.name,
                 price: Number(button.dataset.price),
+                price_hour: Number(button.dataset.priceHour),
                 delivery_price: Number(button.dataset.deliveryPrice),
                 delivery_type: button.dataset.delivery,
                 allow_without_operator: button.dataset.withoutOp === 'true',

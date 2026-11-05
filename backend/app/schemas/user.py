@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from app.models.user import UserRole, CustomerType
+from app.services.phone import InvalidPhoneError, normalize_phone
 
 
 class UserBase(BaseModel):
@@ -40,6 +41,17 @@ class UserBase(BaseModel):
         """Email — регистронезависимый логин: храним и сравниваем в нижнем регистре."""
         return str(value).strip().lower()
 
+    @field_validator("phone")
+    @classmethod
+    def normalize_phone_value(cls, value: Optional[str]) -> Optional[str]:
+        """Храним телефон в едином формате +375XXXXXXXXX."""
+        if value is None or not str(value).strip():
+            return None
+        try:
+            return normalize_phone(value)
+        except InvalidPhoneError as exc:
+            raise ValueError(str(exc)) from exc
+
     @model_validator(mode="after")
     def validate_legal_entity(self):
         """Для юридического лица обязательны название компании и УНП."""
@@ -59,6 +71,17 @@ class UserCreate(UserBase):
         max_length=128,
         description="Пароль (минимум 6 символов)"
     )
+    website: Optional[str] = Field(
+        None,
+        max_length=255,
+        description="Служебное поле-ловушка для ботов: должно оставаться пустым"
+    )
+
+    @model_validator(mode="after")
+    def reject_bot_honeypot(self):
+        if self.website:
+            raise ValueError("Регистрация отклонена")
+        return self
 
 
 class UserLogin(BaseModel):
@@ -78,7 +101,9 @@ class UserUpdate(BaseModel):
     phone: Optional[str] = Field(None, max_length=25)
     company_name: Optional[str] = Field(None, max_length=255)
     unp: Optional[str] = Field(None, min_length=9, max_length=9)
-    password: Optional[str] = Field(None, min_length=6)
+    current_password: Optional[str] = Field(None, description="Текущий пароль (обязателен для изменения пароля)")
+    new_password: Optional[str] = Field(None, min_length=6, description="Новый пароль")
+    password: Optional[str] = Field(None, min_length=6, description="Новый пароль (alias для new_password)")
 
 
 class UserResponse(BaseModel):
@@ -86,6 +111,7 @@ class UserResponse(BaseModel):
     id: int
     email: str
     phone: Optional[str] = None
+    phone_verified_at: Optional[datetime] = None
     role: UserRole
     customer_type: Optional[CustomerType] = None
     full_name_or_company: str

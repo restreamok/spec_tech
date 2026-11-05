@@ -1,6 +1,14 @@
+import html
 import os
 from datetime import date, datetime
-from typing import List, Optional
+from typing import Any, List, Optional
+
+
+def xml_escape(value: Any) -> str:
+    """Экранирует спецсимволы XML для безопасного использования в Flowable Paragraph ReportLab."""
+    if value is None:
+        return ""
+    return html.escape(str(value))
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -16,8 +24,31 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from app.models.invoice import Invoice
-from app.models.order import Order, OrderItem
+from app.models.invoice import Invoice, InvoiceStatus
+from app.models.order import Order, OrderItem, OrderStatus, RentalMode
+from app.services.pricing import hourly_end_time
+
+
+def rental_period_text(item: OrderItem, *, short: bool = False) -> str:
+    """Период аренды для печатных документов (смена или часы)."""
+    date_fmt = "%d.%m.%y" if short else "%d.%m.%Y"
+    if item.rental_mode == RentalMode.HOURLY and item.start_time and item.hours_count:
+        end_time = hourly_end_time(item.start_time, item.hours_count)
+        return (
+            f"{item.start_date.strftime(date_fmt)} "
+            f"{item.start_time.strftime('%H:%M')}–{end_time.strftime('%H:%M')}"
+        )
+    if short:
+        return f"{item.start_date.strftime(date_fmt)} - {item.end_date.strftime(date_fmt)}"
+    return f"с {item.start_date.strftime(date_fmt)} по {item.end_date.strftime(date_fmt)}"
+
+
+def rental_quantity(item: OrderItem) -> tuple[str, int]:
+    """Единица измерения и количество для таблицы услуг."""
+    if item.rental_mode == RentalMode.HOURLY:
+        return "час", int(item.hours_count or 0)
+    return "смена", int(item.shifts_count)
+
 
 # Банковские реквизиты ООО «СпецТехАренда» (ЗАО «Альфа-Банк»)
 COMPANY_NAME = "ООО «СпецТехАренда»"
@@ -156,15 +187,20 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
     story = []
 
     # 1. Заголовок договора
-    contract_num = order.contract_number or f"АР-{order.order_number}"
-    contract_dt = order.contract_date.strftime("%d.%m.%Y") if order.contract_date else date.today().strftime("%d.%m.%Y")
-    client_name = order.client_legal_name or (order.user.full_name_or_company if order.user else "Заказчик")
+    contract_num = xml_escape(order.contract_number or f"АР-{order.order_number}")
+    contract_dt_src = order.contract_date or order.created_at or datetime.now()
+    contract_dt = contract_dt_src.strftime("%d.%m.%Y")
+    order_year = contract_dt_src.year
+    client_name = xml_escape(order.client_legal_name or (order.user.full_name_or_company if order.user else "Заказчик"))
+    signatory_name = xml_escape(order.client_signatory_name or "уполномоченного представителя")
+    signatory_basis = xml_escape(order.client_signatory_basis or "Устава")
+    site_address = xml_escape(order.site_address or "г. Минск")
 
     story.append(Paragraph(f"ДОГОВОР АРЕНДЫ СТРОИТЕЛЬНОЙ И СПЕЦИАЛЬНОЙ ТЕХНИКИ № {contract_num}", styles["title"]))
     
     # Шапка: г. Минск и Дата
     header_data = [
-        [Paragraph("г. Минск", styles["bold"]), Paragraph(f"«{contract_dt[:2]}» {contract_dt[3:5]} 2026 г.", styles["table_header"])]
+        [Paragraph("г. Минск", styles["bold"]), Paragraph(f"«{contract_dt[:2]}» {contract_dt[3:5]} {order_year} г.", styles["table_header"])]
     ]
     t_head = Table(header_data, colWidths=["50%", "50%"])
     t_head.setStyle(TableStyle([("ALIGN", (1, 0), (1, 0), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
@@ -175,8 +211,8 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
     preamble = (
         f"{COMPANY_FULL_NAME}, именуемое в дальнейшем «Арендодатель», в лице директора {COMPANY_DIRECTOR}, "
         f"действующего на основании Устава, с одной стороны, и {client_name}, именуемое в дальнейшем «Арендатор», "
-        f"в лице {order.client_signatory_name or 'уполномоченного представителя'}, действующего на основании "
-        f"{order.client_signatory_basis or 'Устава'}, с другой стороны, заключили настоящий Договор о нижеследующем:"
+        f"в лице {signatory_name}, действующего на основании "
+        f"{signatory_basis}, с другой стороны, заключили настоящий Договор о нижеследующем:"
     )
     story.append(Paragraph(preamble, styles["body"]))
     story.append(Spacer(1, 4))
@@ -186,7 +222,7 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
     p1 = (
         "1.1. Арендодатель обязуется предоставить Арендатору за плату во временное владение и пользование "
         "строительную и специальную технику (далее — «Техника»), указанную в Спецификации (п. 1.2), для выполнения "
-        f"работ на строительном объекте Арендатора по адресу: <b>{order.site_address}</b>."
+        f"работ на строительном объекте Арендатора по адресу: <b>{site_address}</b>."
     )
     story.append(Paragraph(p1, styles["body"]))
 
@@ -196,7 +232,7 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
             Paragraph("№", styles["table_header"]),
             Paragraph("Наименование модели техники", styles["table_header"]),
             Paragraph("Период аренды", styles["table_header"]),
-            Paragraph("Смен (8ч)", styles["table_header"]),
+            Paragraph("Кол-во", styles["table_header"]),
             Paragraph("Режим работы", styles["table_header"]),
             Paragraph("Доставка", styles["table_header"]),
             Paragraph("Сумма с НДС, BYN", styles["table_header"]),
@@ -211,8 +247,8 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
         table_data.append([
             Paragraph(str(idx), styles["small"]),
             Paragraph(equip_name, styles["table_text"]),
-            Paragraph(f"{it.start_date.strftime('%d.%m')} - {it.end_date.strftime('%d.%m.%y')}", styles["small"]),
-            Paragraph(str(it.shifts_count), styles["small"]),
+            Paragraph(rental_period_text(it, short=True), styles["small"]),
+            Paragraph(f"{rental_quantity(it)[1]} {rental_quantity(it)[0]}", styles["small"]),
             Paragraph(op_text, styles["small"]),
             Paragraph(deliv_text, styles["small"]),
             Paragraph(f"{it.total_item_price:.2f}", styles["small"]),
@@ -233,10 +269,12 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
 
     # Раздел 2. Доставка и приёмка на объекте
     story.append(Paragraph("2. ПОРЯДОК ДОСТАВКИ, ПРИЁМКИ И ЭКСПЛУАТАЦИИ", styles["bold"]))
+    foreman_contract = xml_escape(order.site_foreman_name or order.contact_name)
+    foreman_phone = xml_escape(order.site_foreman_phone or order.contact_phone)
     p2 = (
         f"2.1. Доставка техники на объект осуществляется к сроку: <b>{order.delivery_datetime.strftime('%d.%m.%Y %H:%M')}</b>. "
         "Передача техники на стройплощадке оформляется двусторонним <b>Актом приёма-передачи спецтехники</b>, подписываемым "
-        f"уполномоченным лицом Арендатора на объекте: {order.site_foreman_name or order.contact_name} (тел. {order.site_foreman_phone or order.contact_phone}).<br/>"
+        f"уполномоченным лицом Арендатора на объекте: {foreman_contract} (тел. {foreman_phone}).<br/>"
         "2.2. При приёмке стороны фиксируют показания счётчика моточасов и остаток топлива в баке. "
         "При аренде без оператора Арендатор гарантирует допуск к управлению только лиц, имеющих удостоверение машиниста соответствующей категории.<br/>"
         "2.3. Продолжительность рабочей смены составляет 8 (восемь) часов. Учёт фактически отработанного времени ведётся в сменном рапорте (ЭСМ-3)."
@@ -267,11 +305,13 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
     # Раздел 5. Адреса, реквизиты и подписи сторон
     story.append(Paragraph("5. АДРЕСА, РЕКВИЗИТЫ И ПОДПИСИ СТОРОН", styles["bold"]))
     
-    unp_client = order.client_unp or (order.user.unp if order.user and order.user.unp else "—")
-    addr_client = order.client_legal_address or order.site_address
-    bank_client = order.client_bank_name or "ОАО «Приорбанк»"
-    bik_client = order.client_bank_bik or "PJCBBY2X"
-    iban_client = order.client_iban or "BY00 PJCB 0000 0000 0000 0000 0000"
+    unp_client = xml_escape(order.client_unp or (order.user.unp if order.user and order.user.unp else "—"))
+    addr_client = xml_escape(order.client_legal_address or order.site_address or "г. Минск")
+    bank_client = xml_escape(order.client_bank_name or "Не указан")
+    bik_client = xml_escape(order.client_bank_bik or "—")
+    iban_client = xml_escape(order.client_iban or "Не указан (уточняется при оформлении)")
+    phone_client = xml_escape(order.contact_phone or "—")
+    signatory_client = xml_escape(order.client_signatory_name or order.contact_name or "Заказчик")
 
     t_parties_data = [
         [
@@ -295,11 +335,11 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
                 f"<b>{client_name}</b><br/>"
                 f"УНП: {unp_client}<br/>"
                 f"Юр. адрес: {addr_client}<br/>"
-                f"Тел.: {order.contact_phone}<br/>"
+                f"Тел.: {phone_client}<br/>"
                 f"Банк: <b>{bank_client}</b><br/>"
                 f"БИК: <b>{bik_client}</b><br/>"
                 f"Р/с (IBAN): <b>{iban_client}</b><br/><br/>"
-                f"Руководитель: ___________ / {order.client_signatory_name or order.contact_name} /<br/>"
+                f"Руководитель: ___________ / {signatory_client} /<br/>"
                 f"М.П.",
                 styles["table_text"]
             )
@@ -312,6 +352,337 @@ def generate_contract_pdf(order: Order, output_path: str) -> str:
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F0F4F8")),
     ]))
     story.append(t_parties)
+
+    doc.build(story)
+    return output_path
+
+
+def item_work_total(item: OrderItem) -> float:
+    """Стоимость работы по позиции без доставки (смена или часы)."""
+    if item.rental_mode == RentalMode.HOURLY:
+        return float(item.hours_cost or 0)
+    return float(item.shifts_count or 0) * float(item.price_per_shift_snapshot or 0)
+
+
+def item_unit_price(item: OrderItem) -> float:
+    """Цена за единицу (час или смена) по зафиксированному тарифу."""
+    if item.rental_mode == RentalMode.HOURLY:
+        return float(item.price_per_hour_snapshot or 0)
+    return float(item.price_per_shift_snapshot or 0)
+
+
+def item_mode_text(item: OrderItem) -> str:
+    return "По часам" if item.rental_mode == RentalMode.HOURLY else "Смена 8 ч"
+
+
+def generate_offer_pdf(order: Order, output_path: str) -> str:
+    """
+    Генерация оферты на аренду спецтехники для физического лица (PDF).
+    Публичная оферта: акцепт — предоплата 100%, без УНП и закрывающих документов.
+    """
+    init_fonts()
+    styles = get_styles()
+
+    doc = SimpleDocTemplate(
+        output_path,
+        pagesize=A4,
+        leftMargin=20 * 2.834,
+        rightMargin=10 * 2.834,
+        topMargin=15 * 2.834,
+        bottomMargin=15 * 2.834
+    )
+    story = []
+
+    offer_num = xml_escape(f"ОФ-{order.order_number}")
+    created = order.created_at or datetime.now()
+    offer_date = created.strftime("%d.%m.%Y")
+    client_name = xml_escape(
+        order.client_legal_name or (order.user.full_name_or_company if order.user else "Заказчик")
+    )
+    client_phone = xml_escape(order.contact_phone or (order.user.phone if order.user else "—"))
+    site_address = xml_escape(order.site_address or "г. Минск")
+    delivery_dt = order.delivery_datetime.strftime("%d.%m.%Y %H:%M") if order.delivery_datetime else "—"
+    total = float(order.total_cost or 0)
+    vat_val = round(total * 20 / 120, 2)
+
+    story.append(Paragraph(f"ОФЕРТА НА АРЕНДУ СПЕЦТЕХНИКИ № {offer_num}", styles["title"]))
+    story.append(Paragraph(
+        "Публичная оферта о заключении договора аренды техники с физическим лицом",
+        styles["subtitle"]
+    ))
+
+    head = Table(
+        [[Paragraph("г. Минск", styles["bold"]), Paragraph(f"«{offer_date[:2]}» {offer_date[3:5]} {created.year} г.", styles["table_header"])]],
+        colWidths=["50%", "50%"]
+    )
+    head.setStyle(TableStyle([("ALIGN", (1, 0), (1, 0), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    story.append(head)
+    story.append(Spacer(1, 8))
+
+    requisites = [
+        [Paragraph("<b>Арендодатель:</b>", styles["table_header"]), Paragraph(f"<b>{COMPANY_FULL_NAME}</b>, УНП: {COMPANY_UNP}", styles["table_text"])],
+        [Paragraph("<b>Адрес и телефон:</b>", styles["table_header"]), Paragraph(f"{COMPANY_ADDRESS}; тел. {COMPANY_PHONE}", styles["table_text"])],
+        [Paragraph("<b>Арендатор (физлицо):</b>", styles["table_header"]), Paragraph(f"<b>{client_name}</b>, тел.: {client_phone}", styles["table_text"])],
+        [Paragraph("<b>Объект:</b>", styles["table_header"]), Paragraph(site_address, styles["table_text"])],
+        [Paragraph("<b>Подача техники:</b>", styles["table_header"]), Paragraph(delivery_dt, styles["table_text"])],
+    ]
+    t_req = Table(requisites, colWidths=[130, 380])
+    t_req.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B0BEC5")),
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F0F4F8")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    story.append(t_req)
+    story.append(Spacer(1, 10))
+
+    story.append(Paragraph("1. ПРЕДМЕТ ОФЕРТЫ", styles["bold"]))
+    story.append(Paragraph(
+        "1.1. Арендодатель предоставляет Арендатору во временное пользование строительную и специальную "
+        f"технику с экипажем для работ на объекте по адресу: <b>{site_address}</b>.<br/>"
+        "1.2. Режим работы по каждой позиции указан в таблице: смена — 8 часов работы, почасовой режим — "
+        "от 2 до 12 часов в пределах одного дня, с 08:00 до 20:00. В оплачиваемое время входит только "
+        "работа на объекте; подача техники оплачивается отдельно.<br/>"
+        "1.3. Заказ считается принятым после подтверждения занятости диспетчером и поступления предоплаты.",
+        styles["body"]
+    ))
+    story.append(Spacer(1, 4))
+
+    table_data = [[
+        Paragraph("№", styles["table_header"]),
+        Paragraph("Техника", styles["table_header"]),
+        Paragraph("Режим", styles["table_header"]),
+        Paragraph("Период / время", styles["table_header"]),
+        Paragraph("Кол-во", styles["table_header"]),
+        Paragraph("Цена, BYN", styles["table_header"]),
+        Paragraph("Сумма, BYN", styles["table_header"]),
+    ]]
+
+    for idx, it in enumerate(order.items, start=1):
+        equip_name = xml_escape(it.equipment.name if it.equipment else f"Техника #{it.equipment_id}")
+        unit, quantity = rental_quantity(it)
+        table_data.append([
+            Paragraph(str(idx), styles["small"]),
+            Paragraph(equip_name, styles["table_text"]),
+            Paragraph(item_mode_text(it), styles["small"]),
+            Paragraph(rental_period_text(it, short=True), styles["small"]),
+            Paragraph(f"{quantity} {unit}", styles["small"]),
+            Paragraph(f"{item_unit_price(it):.2f}", styles["small"]),
+            Paragraph(f"{item_work_total(it):.2f}", styles["small"]),
+        ])
+        if float(it.delivery_price_snapshot or 0) > 0:
+            deliv_val = getattr(it.delivery_type_snapshot, "value", it.delivery_type_snapshot)
+            deliv_text = "трал" if deliv_val == "LOWBOY_TRAILER" else "своим ходом"
+            table_data.append([
+                Paragraph("", styles["small"]),
+                Paragraph(f"Доставка: {equip_name} ({deliv_text})", styles["table_text"]),
+                Paragraph("Подача", styles["small"]),
+                Paragraph(delivery_dt, styles["small"]),
+                Paragraph("1 рейс", styles["small"]),
+                Paragraph(f"{float(it.delivery_price_snapshot):.2f}", styles["small"]),
+                Paragraph(f"{float(it.delivery_price_snapshot):.2f}", styles["small"]),
+            ])
+
+    table_data.append([
+        Paragraph("", styles["small"]),
+        Paragraph("<b>ИТОГО:</b>", styles["table_header"]),
+        Paragraph("", styles["small"]),
+        Paragraph("", styles["small"]),
+        Paragraph("", styles["small"]),
+        Paragraph("", styles["small"]),
+        Paragraph(f"<b>{total:.2f}</b>", styles["small"]),
+    ])
+
+    t_items = Table(table_data, colWidths=[20, 165, 60, 105, 55, 55, 60])
+    t_items.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B0BEC5")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F0F4F8")),
+        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#E2E8F0")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (0, 0), (0, -1), "CENTER"),
+        ("ALIGN", (4, 1), (-1, -1), "RIGHT"),
+    ]))
+    story.append(t_items)
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph("2. СТОИМОСТЬ И ОПЛАТА", styles["bold"]))
+    story.append(Paragraph(
+        f"2.1. Общая стоимость по оферте составляет: <b>{total:.2f} BYN</b> "
+        f"({rubles_in_words(total)}), в том числе НДС 20% — <b>{vat_val:.2f} BYN</b>.<br/>"
+        "2.2. Оплата производится физическим лицом в размере <b>100% предоплаты</b> после подтверждения "
+        "заказа диспетчером. Акцептом настоящей оферты является факт оплаты.<br/>"
+        "2.3. Оплата принимается банковской картой или через систему «Расчёт» (ЕРИП). Чек об оплате "
+        "формируется автоматически и доступен в личном кабинете.<br/>"
+        "2.4. Закрывающие документы (счёт, акт) физическому лицу не выставляются; подтверждением "
+        "оказания услуг служат настоящая оферта и чек.",
+        styles["body"]
+    ))
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph("3. ПРОЧИЕ УСЛОВИЯ", styles["bold"]))
+    story.append(Paragraph(
+        "3.1. Арендатор обязуется обеспечить доступ техники на объект и безопасные условия работ.<br/>"
+        "3.2. При отказе от заказа до подачи техники предоплата возвращается в полном объёме.<br/>"
+        "3.3. Оферта действует до момента исполнения обязательств сторонами.",
+        styles["body"]
+    ))
+    story.append(Spacer(1, 14))
+
+    sign = Table([[
+        Paragraph(
+            f"<b>Арендодатель:</b><br/><br/>{COMPANY_NAME}<br/>"
+            f"Директор ____________ / {COMPANY_DIRECTOR} /<br/>М.П.",
+            styles["table_text"]
+        ),
+        Paragraph(
+            f"<b>Арендатор:</b><br/><br/>{client_name}<br/>"
+            f"Тел.: {client_phone}<br/><br/>Подпись ____________",
+            styles["table_text"]
+        ),
+    ]], colWidths=["50%", "50%"])
+    sign.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B0BEC5")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    story.append(sign)
+
+    doc.build(story)
+    return output_path
+
+
+def generate_receipt_pdf(order: Order, output_path: str) -> str:
+    """
+    Генерация чека о предоплате для физического лица (PDF).
+    Подтверждает получение 100% предоплаты по заказу.
+    """
+    init_fonts()
+    styles = get_styles()
+
+    doc = SimpleDocTemplate(
+        output_path,
+        pagesize=A4,
+        leftMargin=20 * 2.834,
+        rightMargin=10 * 2.834,
+        topMargin=15 * 2.834,
+        bottomMargin=15 * 2.834
+    )
+    story = []
+
+    receipt_num = xml_escape(f"ЧК-{order.order_number}")
+    created = order.created_at or datetime.now()
+    receipt_date = created.strftime("%d.%m.%Y %H:%M")
+    client_name = xml_escape(
+        order.client_legal_name or (order.user.full_name_or_company if order.user else "Плательщик")
+    )
+    client_phone = xml_escape(order.contact_phone or (order.user.phone if order.user else "—"))
+    total = float(order.total_cost or 0)
+    vat_val = round(total * 20 / 120, 2)
+
+    paid = order.status in (OrderStatus.IN_PROGRESS, OrderStatus.COMPLETED) or any(
+        invoice.status == InvoiceStatus.PAID for invoice in (order.invoices or [])
+    )
+    title = "ЧЕК ОБ ОПЛАТЕ (ПРЕДОПЛАТА)" if paid else "ЧЕК НА ПРЕДОПЛАТУ (К ОПЛАТЕ)"
+    status_text = "<b>Предоплата 100% получена</b>" if paid else "<b>К оплате: предоплата 100%</b>"
+
+    story.append(Paragraph(f"{title} № {receipt_num}", styles["title"]))
+    story.append(Paragraph(f"от {receipt_date}", styles["subtitle"]))
+
+    head_data = [
+        [Paragraph("<b>Получатель:</b>", styles["table_header"]), Paragraph(f"<b>{COMPANY_FULL_NAME}</b>, УНП: {COMPANY_UNP}", styles["table_text"])],
+        [Paragraph("<b>Плательщик:</b>", styles["table_header"]), Paragraph(f"<b>{client_name}</b>, тел.: {client_phone}", styles["table_text"])],
+        [Paragraph("<b>Основание:</b>", styles["table_header"]), Paragraph(f"Заказ № {xml_escape(order.order_number)} (оферта ОФ-{xml_escape(order.order_number)})", styles["table_text"])],
+        [Paragraph("<b>Способ оплаты:</b>", styles["table_header"]), Paragraph("Банковская карта / ЕРИП", styles["table_text"])],
+        [Paragraph("<b>Статус:</b>", styles["table_header"]), Paragraph(status_text, styles["table_text"])],
+    ]
+    t_head = Table(head_data, colWidths=[130, 380])
+    t_head.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B0BEC5")),
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F0F4F8")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    story.append(t_head)
+    story.append(Spacer(1, 10))
+
+    table_data = [[
+        Paragraph("№", styles["table_header"]),
+        Paragraph("Наименование", styles["table_header"]),
+        Paragraph("Кол-во", styles["table_header"]),
+        Paragraph("Цена, BYN", styles["table_header"]),
+        Paragraph("Сумма, BYN", styles["table_header"]),
+    ]]
+
+    for idx, it in enumerate(order.items, start=1):
+        equip_name = xml_escape(it.equipment.name if it.equipment else f"Техника #{it.equipment_id}")
+        unit, quantity = rental_quantity(it)
+        table_data.append([
+            Paragraph(str(idx), styles["small"]),
+            Paragraph(
+                f"Аренда: {equip_name} ({item_mode_text(it).lower()}, {rental_period_text(it, short=True)})",
+                styles["table_text"]
+            ),
+            Paragraph(f"{quantity} {unit}", styles["small"]),
+            Paragraph(f"{item_unit_price(it):.2f}", styles["small"]),
+            Paragraph(f"{item_work_total(it):.2f}", styles["small"]),
+        ])
+        if float(it.delivery_price_snapshot or 0) > 0:
+            table_data.append([
+                Paragraph("", styles["small"]),
+                Paragraph(f"Доставка на объект: {equip_name}", styles["table_text"]),
+                Paragraph("1 рейс", styles["small"]),
+                Paragraph(f"{float(it.delivery_price_snapshot):.2f}", styles["small"]),
+                Paragraph(f"{float(it.delivery_price_snapshot):.2f}", styles["small"]),
+            ])
+
+    table_data.append([
+        Paragraph("", styles["small"]),
+        Paragraph("<b>ИТОГО К ОПЛАТЕ:</b>", styles["table_header"]),
+        Paragraph("", styles["small"]),
+        Paragraph("", styles["small"]),
+        Paragraph(f"<b>{total:.2f}</b>", styles["small"]),
+    ])
+
+    t_items = Table(table_data, colWidths=[20, 310, 65, 60, 65])
+    t_items.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B0BEC5")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F0F4F8")),
+        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#E2E8F0")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (0, 0), (0, -1), "CENTER"),
+        ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
+    ]))
+    story.append(t_items)
+    story.append(Spacer(1, 10))
+
+    story.append(Paragraph(
+        (f"Оплачено: <b>{total:.2f} BYN</b> ({rubles_in_words(total)}).<br/>"
+         if paid else
+         f"К оплате: <b>{total:.2f} BYN</b> ({rubles_in_words(total)}).<br/>")
+        + f"В том числе НДС 20%: <b>{vat_val:.2f} BYN</b>.<br/>"
+        + ("<b>Предоплата 100%</b> — заказ оплачен полностью."
+           if paid else
+           "<b>Предоплата 100%</b> — оплата ещё не поступила."),
+        styles["body"]
+    ))
+    story.append(Spacer(1, 6))
+    story.append(Paragraph(
+        ("Чек сформирован автоматически и подтверждает получение предоплаты по заказу. "
+         if paid else
+         "Чек сформирован автоматически и содержит сумму предоплаты к оплате. "
+         "После поступления средств статус обновится, документ можно скачать повторно. ")
+        + "Счёт и акт для физического лица не выставляются. Возврат предоплаты при отказе до подачи "
+        "техники производится в полном объёме.",
+        styles["body"]
+    ))
+    story.append(Spacer(1, 18))
+
+    sign = Table([[
+        Paragraph(f"Получатель: {COMPANY_NAME}<br/><br/>Кассир ____________ / {COMPANY_DIRECTOR} /", styles["table_text"]),
+        Paragraph(f"Плательщик: {client_name}<br/><br/>Подпись ____________", styles["table_text"]),
+    ]], colWidths=["55%", "45%"])
+    sign.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B0BEC5")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    story.append(sign)
 
     doc.build(story)
     return output_path
@@ -335,24 +706,29 @@ def generate_handover_act_pdf(order: Order, item: OrderItem, output_path: str) -
     )
     story = []
 
-    act_num = f"АПП-{order.order_number}-{item.id}"
+    act_num = xml_escape(f"АПП-{order.order_number}-{item.id}")
     act_date = item.start_date.strftime("%d.%m.%Y")
-    equip_name = item.equipment.name if item.equipment else f"Спецтехника #{item.equipment_id}"
-    client_name = order.client_legal_name or (order.user.full_name_or_company if order.user else "Заказчик")
+    order_year = item.start_date.year if item.start_date else (order.created_at.year if order.created_at else date.today().year)
+    equip_name = xml_escape(item.equipment.name if item.equipment else f"Спецтехника #{item.equipment_id}")
+    client_name = xml_escape(order.client_legal_name or (order.user.full_name_or_company if order.user else "Заказчик"))
+    site_address = xml_escape(order.site_address or "г. Минск")
+    contract_ref = xml_escape(order.contract_number or order.order_number)
+    foreman_name = xml_escape(order.site_foreman_name or order.contact_name or "уполномоченный представитель")
+    foreman_basis = xml_escape(order.site_foreman_basis or "по Спецификации к договору")
 
     story.append(Paragraph(f"АКТ ПРИЁМА-ПЕРЕДАЧИ СПЕЦТЕХНИКИ НА ОБЪЕКТЕ № {act_num}", styles["title"]))
-    story.append(Paragraph(f"к Договору аренды № {order.contract_number or order.order_number}", styles["subtitle"]))
+    story.append(Paragraph(f"к Договору аренды № {contract_ref}", styles["subtitle"]))
 
     # Место и дата
-    h_data = [[Paragraph(f"г. Минск, объект: {order.site_address}", styles["bold"]), Paragraph(f"«{act_date[:2]}» {act_date[3:5]} 2026 г.", styles["table_header"])]]
+    h_data = [[Paragraph(f"г. Минск, объект: {site_address}", styles["bold"]), Paragraph(f"«{act_date[:2]}» {act_date[3:5]} {order_year} г.", styles["table_header"])]]
     t_h = Table(h_data, colWidths=["70%", "30%"])
     story.append(t_h)
     story.append(Spacer(1, 8))
 
     txt_preamble = (
         f"Настоящий Акт составлен представителем Арендодателя ({COMPANY_NAME}) и уполномоченным "
-        f"представителем Арендатора ({client_name}) — <b>{order.site_foreman_name or order.contact_name}</b> "
-        f"({order.site_foreman_basis or 'по Спецификации к договору'}), о том, что Арендодатель передал, "
+        f"представителем Арендатора ({client_name}) — <b>{foreman_name}</b> "
+        f"({foreman_basis}), о том, что Арендодатель передал, "
         f"а Арендатор принял во временное пользование следующую единицу строительной техники:"
     )
     story.append(Paragraph(txt_preamble, styles["body"]))
@@ -367,10 +743,10 @@ def generate_handover_act_pdf(order: Order, item: OrderItem, output_path: str) -
     machine_table_data = [
         [Paragraph("Параметр машины", styles["table_header"]), Paragraph("Значение / Показатель", styles["table_header"])],
         [Paragraph("Модель спецтехники:", styles["bold"]), Paragraph(equip_name, styles["table_text"])],
-        [Paragraph("Категория техники:", styles["table_text"]), Paragraph(item.equipment.category.name if item.equipment and item.equipment.category else "Спецтехника", styles["table_text"])],
+        [Paragraph("Категория техники:", styles["table_text"]), Paragraph(xml_escape(item.equipment.category.name if item.equipment and item.equipment.category else "Спецтехника"), styles["table_text"])],
         [Paragraph("Режим предоставления:", styles["table_text"]), Paragraph(op_str, styles["table_text"])],
         [Paragraph("Способ доставки:", styles["table_text"]), Paragraph(deliv_type_str, styles["table_text"])],
-        [Paragraph("Требуемый срок аренды:", styles["table_text"]), Paragraph(f"с {item.start_date.strftime('%d.%m.%Y')} по {item.end_date.strftime('%d.%m.%Y')} ({item.shifts_count} смен)", styles["table_text"])],
+        [Paragraph("Требуемый срок аренды:", styles["table_text"]), Paragraph(f"{rental_period_text(item)} ({rental_quantity(item)[1]} {rental_quantity(item)[0]})", styles["table_text"])],
     ]
     t_m = Table(machine_table_data, colWidths=["40%", "60%"])
     t_m.setStyle(TableStyle([
@@ -384,7 +760,7 @@ def generate_handover_act_pdf(order: Order, item: OrderItem, output_path: str) -
     story.append(Paragraph("РЕЗУЛЬТАТЫ ИНСТРУМЕНТАЛЬНОГО ОСМОТРА ПРИ ПЕРЕДАЧЕ:", styles["bold"]))
     start_hm = f"{item.start_hour_meter:.1f} м/ч" if item.start_hour_meter is not None else "__________ м/ч (заполняется на объекте)"
     start_fuel = f"{item.start_fuel_liters:.1f} л" if item.start_fuel_liters is not None else "__________ литров"
-    defects = item.defects_notes or "Видимых дефектов кузова, стрелы и течей гидравлических жидкостей не обнаружено. Техника полностью исправна."
+    defects = xml_escape(item.defects_notes or "Видимых дефектов кузова, стрелы и течей гидравлических жидкостей не обнаружено. Техника полностью исправна.")
 
     control_data = [
         [Paragraph("Контролируемый узел", styles["table_header"]), Paragraph("Фактическое состояние на момент передачи", styles["table_header"])],
@@ -414,7 +790,7 @@ def generate_handover_act_pdf(order: Order, item: OrderItem, output_path: str) -
     t_sign_data = [
         [
             Paragraph("<b>ПЕРЕДАЛ (Арендодатель):</b><br/><br/>Машинист/водитель: ____________<br/>Дата передачи: " + act_date, styles["table_text"]),
-            Paragraph("<b>ПРИНЯЛ (Арендатор):</b><br/><br/>Прораб/ответственный: ___________<br/>ФИО: " + (order.site_foreman_name or order.contact_name), styles["table_text"])
+            Paragraph("<b>ПРИНЯЛ (Арендатор):</b><br/><br/>Прораб/ответственный: ___________<br/>ФИО: " + xml_escape(order.site_foreman_name or order.contact_name), styles["table_text"])
         ]
     ]
     t_s = Table(t_sign_data, colWidths=["50%", "50%"])
@@ -443,11 +819,15 @@ def generate_invoice_pdf(order: Order, invoice: Invoice, output_path: str) -> st
     )
     story = []
 
-    inv_date = invoice.created_at.strftime("%d.%m.%Y")
-    client_name = order.client_legal_name or (order.user.full_name_or_company if order.user else "Заказчик")
-    client_unp = order.client_unp or (order.user.unp if order.user and order.user.unp else "—")
+    inv_date = invoice.created_at.strftime("%d.%m.%Y") if invoice.created_at else date.today().strftime("%d.%m.%Y")
+    client_name = xml_escape(order.client_legal_name or (order.user.full_name_or_company if order.user else "Заказчик"))
+    client_unp = xml_escape(order.client_unp or (order.user.unp if order.user and order.user.unp else "—"))
+    inv_num = xml_escape(invoice.invoice_number)
+    site_address = xml_escape(order.site_address or "г. Минск")
+    order_num = xml_escape(order.order_number)
+    contract_ref = xml_escape(order.contract_number or order.order_number)
 
-    story.append(Paragraph(f"СЧЁТ-ФАКТУРА № {invoice.invoice_number} от {inv_date} г.", styles["title"]))
+    story.append(Paragraph(f"СЧЁТ-ФАКТУРА № {inv_num} от {inv_date} г.", styles["title"]))
     story.append(Spacer(1, 6))
 
     # Банковские реквизиты получателя (Альфа-Банк)
@@ -466,11 +846,11 @@ def generate_invoice_pdf(order: Order, invoice: Invoice, output_path: str) -> st
         ],
         [
             Paragraph("<b>Плательщик (Заказчик):</b>", styles["table_header"]),
-            Paragraph(f"<b>{client_name}</b>, УНП: {client_unp}, адрес: {order.site_address}", styles["table_text"]),
+            Paragraph(f"<b>{client_name}</b>, УНП: {client_unp}, адрес: {site_address}", styles["table_text"]),
         ],
         [
             Paragraph("<b>Основание:</b>", styles["table_header"]),
-            Paragraph(f"Заказ #{order.order_number} (Договор № {order.contract_number or order.order_number})", styles["table_text"]),
+            Paragraph(f"Заказ #{order_num} (Договор № {contract_ref})", styles["table_text"]),
         ]
     ]
     t_bank = Table(bank_info_data, colWidths=[150, 360])
@@ -498,20 +878,25 @@ def generate_invoice_pdf(order: Order, invoice: Invoice, output_path: str) -> st
 
     row_idx = 1
     for it in order.items:
-        equip_name = it.equipment.name if it.equipment else f"Спецтехника #{it.equipment_id}"
-        shifts_total = it.shifts_count * it.price_per_shift_snapshot
-        shifts_vat = round(shifts_total * 20 / 120, 2)
-        shifts_no_vat = round(shifts_total - shifts_vat, 2)
+        equip_name = xml_escape(it.equipment.name if it.equipment else f"Спецтехника #{it.equipment_id}")
+        unit, quantity = rental_quantity(it)
+        if it.rental_mode == RentalMode.HOURLY:
+            work_total = float(it.hours_cost)
+        else:
+            work_total = float(it.shifts_count * it.price_per_shift_snapshot)
+        work_vat = round(work_total * 20 / 120, 2)
+        work_no_vat = round(work_total - work_vat, 2)
+        unit_price_no_vat = (work_no_vat / quantity) if quantity else 0.0
 
         table_data.append([
             Paragraph(str(row_idx), styles["small"]),
-            Paragraph(f"Аренда: {equip_name} (с {it.start_date.strftime('%d.%m')} по {it.end_date.strftime('%d.%m.%Y')})", styles["table_text"]),
-            Paragraph("смена", styles["small"]),
-            Paragraph(str(it.shifts_count), styles["small"]),
-            Paragraph(f"{(shifts_no_vat / it.shifts_count):.2f}", styles["small"]),
-            Paragraph(f"{shifts_no_vat:.2f}", styles["small"]),
-            Paragraph(f"{shifts_vat:.2f}", styles["small"]),
-            Paragraph(f"{shifts_total:.2f}", styles["small"]),
+            Paragraph(f"Аренда: {equip_name} ({rental_period_text(it, short=True)})", styles["table_text"]),
+            Paragraph(unit, styles["small"]),
+            Paragraph(str(quantity), styles["small"]),
+            Paragraph(f"{unit_price_no_vat:.2f}", styles["small"]),
+            Paragraph(f"{work_no_vat:.2f}", styles["small"]),
+            Paragraph(f"{work_vat:.2f}", styles["small"]),
+            Paragraph(f"{work_total:.2f}", styles["small"]),
         ])
         row_idx += 1
 

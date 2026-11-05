@@ -2,14 +2,15 @@ import os
 from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_db
+from app.core.security import decode_token
 from app.models.category import Category
 from app.models.equipment import Equipment, EquipmentStatus
 
@@ -337,8 +338,8 @@ async def catalog_page(
 
 @web_router.get("/equipment/{equipment_id}", response_class=HTMLResponse)
 async def equipment_page(
-    equipment_id: int,
-    request: Request,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID единицы техники"),
+    request: Request = ...,
     db: AsyncSession = Depends(get_db),
 ):
     """Карточка единицы техники с характеристиками и условиями аренды."""
@@ -349,7 +350,17 @@ async def equipment_page(
     )
     equipment = result.scalar_one_or_none()
     if equipment is None or equipment.status == EquipmentStatus.ARCHIVED:
-        raise HTTPException(status_code=404, detail="Спецтехника не найдена")
+        return templates.TemplateResponse(
+            request=request,
+            name="landing.html",
+            status_code=404,
+            context={
+                "active_page": "catalog",
+                "popular_equipment": [],
+                "categories": [],
+                "error_message": f"Спецтехника с ID {equipment_id} не найдена или перемещена в архив.",
+            },
+        )
 
     related_res = await db.execute(
         select(Equipment)
@@ -371,6 +382,7 @@ async def equipment_page(
             "active_page": "equipment",
             "equipment": equipment,
             "related": related,
+            "today": date.today().isoformat(),
         },
     )
 
@@ -398,6 +410,20 @@ async def checkout_page(request: Request):
 @web_router.get("/cabinet", response_class=HTMLResponse)
 async def cabinet_page(request: Request):
     """Личный кабинет заказчика (аренды, документы, статусы)."""
+    token = request.cookies.get("access_token")
+    if not token:
+        auth_h = request.headers.get("Authorization", "")
+        if auth_h.startswith("Bearer "):
+            token = auth_h[7:]
+    if not token:
+        return RedirectResponse("/login?next=/cabinet", status_code=303)
+    try:
+        payload = decode_token(token)
+        if not payload or not payload.get("sub") or payload.get("type") != "access":
+            return RedirectResponse("/login?next=/cabinet", status_code=303)
+    except Exception:
+        return RedirectResponse("/login?next=/cabinet", status_code=303)
+
     return templates.TemplateResponse(
         request=request,
         name="cabinet.html",
@@ -412,6 +438,21 @@ async def cabinet_page(request: Request):
 @web_router.get("/dispatcher", response_class=HTMLResponse)
 async def dispatcher_page(request: Request):
     """Панель диспетчера: KPI, очередь заявок и управление парком."""
+    token = request.cookies.get("access_token")
+    if not token:
+        auth_h = request.headers.get("Authorization", "")
+        if auth_h.startswith("Bearer "):
+            token = auth_h[7:]
+    if not token:
+        return RedirectResponse("/login?next=/admin", status_code=303)
+    try:
+        payload = decode_token(token)
+        role = payload.get("role")
+        if payload.get("type") != "access" or role not in ("ADMIN", "MANAGER"):
+            return RedirectResponse("/login?next=/admin", status_code=303)
+    except Exception:
+        return RedirectResponse("/login?next=/admin", status_code=303)
+
     return templates.TemplateResponse(
         request=request,
         name="dispatcher.html",
@@ -430,5 +471,30 @@ async def login_page(request: Request):
         name="login.html",
         context={
             "active_page": "login"
+        }
+    )
+
+
+@web_router.get("/register", response_class=HTMLResponse)
+@web_router.get("/auth/register", response_class=HTMLResponse)
+async def register_page(request: Request):
+    """Регистрация физлица или компании с подтверждением телефона."""
+    return templates.TemplateResponse(
+        request=request,
+        name="register.html",
+        context={
+            "active_page": "register"
+        }
+    )
+
+
+@web_router.get("/verify-phone", response_class=HTMLResponse)
+async def verify_phone_page(request: Request):
+    """Подтверждение телефона для уже зарегистрированного пользователя."""
+    return templates.TemplateResponse(
+        request=request,
+        name="verify_phone.html",
+        context={
+            "active_page": "verify-phone"
         }
     )

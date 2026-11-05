@@ -21,6 +21,7 @@ from app.web.router import web_router
 logger = logging.getLogger("spetsteh")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
+
 app = FastAPI(
     title=f"{settings.PROJECT_NAME} — Backend API",
     description=(

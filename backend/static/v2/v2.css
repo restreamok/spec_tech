@@ -1781,6 +1781,7 @@ html.dialog-open {
     justify-content: center;
     padding: 20px;
     background: rgba(22, 22, 22, 0.42);
+    overscroll-behavior: contain;
 }
 
 .modal-panel {
@@ -1788,13 +1789,23 @@ html.dialog-open {
     flex-direction: column;
     width: min(760px, 100%);
     max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    overflow: hidden;
     background: var(--paper);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
 }
 
+.modal-form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
 .modal-head {
     display: flex;
+    flex: 0 0 auto;
     align-items: flex-start;
     justify-content: space-between;
     gap: 20px;
@@ -1837,12 +1848,16 @@ html.dialog-open {
 }
 
 .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 20px 22px;
 }
 
 .modal-foot {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
     gap: 18px;
@@ -2516,6 +2531,10 @@ html.dialog-open {
 
     .modal-panel {
         max-height: calc(100dvh - 24px);
+    }
+
+    .booking-modal {
+        padding: 12px;
     }
 
     .modal-head,
@@ -3820,5 +3839,162 @@ html.dialog-open {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+    }
+}
+
+/* ---------------------------------------------------------------- почасовая аренда */
+
+[hidden] {
+    display: none !important;
+}
+
+.price-secondary {
+    margin-top: 6px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.03em;
+}
+
+.price-secondary strong {
+    color: var(--ink-soft);
+    font-weight: 500;
+}
+
+.price-secondary strong,
+.detail-price-secondary strong {
+    display: inline;
+    font-size: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+}
+
+.price .price-secondary strong {
+    display: inline;
+    font-size: 10px;
+    line-height: 1.4;
+    letter-spacing: 0.03em;
+}
+
+.detail-price-secondary {
+    margin: 10px 0 0;
+    color: var(--ink-soft);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+}
+
+.detail-price-secondary strong {
+    font-weight: 500;
+}
+
+.detail-savings {
+    margin: 6px 0 0;
+    color: var(--ink);
+    font-size: 11.5px;
+}
+
+.mode-switch {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.mode-switch button {
+    min-height: 40px;
+    padding: 0 14px;
+    background: #fff;
+    border: 0;
+    border-right: 1px solid var(--line-strong);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mode-switch button:last-child {
+    border-right: 0;
+}
+
+.mode-switch button:hover {
+    color: var(--ink);
+}
+
+.mode-switch button.is-active {
+    background: var(--ink);
+    color: #fff;
+}
+
+.mode-switch button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.schedule-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px;
+    margin-top: 4px;
+}
+
+.summary-row.is-saving {
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.savings-note {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-soft);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.checkout-item-schedule {
+    margin: 12px 0 0 86px;
+}
+
+.checkout-item-schedule .field > label {
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.checkout-item-cost {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+    margin: 10px 0 0 86px;
+    padding-top: 9px;
+    border-top: 1px dashed var(--line);
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.checkout-item-cost strong {
+    color: var(--ink);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+    .checkout-item-schedule,
+    .checkout-item-cost,
+    .checkout-item-options {
+        margin-left: 0;
+    }
+
+    .mode-switch {
+        width: 100%;
     }
 }

@@ -2,6 +2,10 @@
 
 {% block title %}Вход в систему — СпецТехАренда{% endblock %}
 
+{% block styles %}
+<link rel="stylesheet" href="/static/v2/auth.css?v=20261104">
+{% endblock %}
+
 {% block content %}
 <div class="container auth-wrap">
     <div class="auth-card">
@@ -41,7 +45,7 @@
             </button>
         </div>
 
-        <p class="auth-note">Нет аккаунта? Оставьте заявку через каталог — диспетчер свяжется и поможет с оформлением.</p>
+        <p class="auth-note">Нет аккаунта? <a href="/register">Зарегистрируйтесь</a> — физлицо или компания, заказ на смену или на часы.</p>
     </div>
 </div>
 {% endblock %}
@@ -80,6 +84,10 @@
 
             const data = await response.json();
             localStorage.setItem('access_token', data.access_token);
+            if (data.refresh_token) {
+                localStorage.setItem('refresh_token', data.refresh_token);
+            }
+            document.cookie = 'access_token=' + data.access_token + '; path=/; SameSite=Lax; max-age=86400';
             if (data.user) {
                 localStorage.setItem('user_data', JSON.stringify(data.user));
             }
@@ -90,7 +98,7 @@
             const params = new URLSearchParams(window.location.search);
             const next = params.get('next');
             window.setTimeout(() => {
-                if (next && next.startsWith('/')) {
+                if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) {
                     window.location.href = next;
                     return;
                 }

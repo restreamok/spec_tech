@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}СпецТехАренда — Маркетплейс аренды строительной техники в Минске{% endblock %}</title>
+    <title>{% block title %}СпецТехАренда — Аренда строительной и специальной техники в Минске{% endblock %}</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -46,7 +46,7 @@
 </head>
 <body class="flex flex-col min-h-full text-slate-900 bg-[#f8f9fa] antialiased selection:bg-amber-500 selection:text-slate-950">
 
-    <!-- Верхняя информационная полоса маркетплейса (High Density Top Utility Bar) -->
+    <!-- Верхняя информационная полоса парка спецтехники (High Density Top Utility Bar) -->
     <div class="bg-slate-950 text-slate-300 text-[11px] border-b border-slate-800/80 px-4 py-1.5 hidden sm:block">
         <div class="max-w-7xl mx-auto flex items-center justify-between">
             <div class="flex items-center space-x-4">
@@ -75,7 +75,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-14">
                 
-                <!-- Логотип маркетплейса спецтехники -->
+                <!-- Логотип парка спецтехники -->
                 <div class="flex items-center space-x-6">
                     <a href="/" class="flex items-center space-x-2.5 group">
                         <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-slate-950 font-black text-base shadow-sm group-hover:bg-amber-400 transition">
@@ -199,7 +199,9 @@
                 icon = '⚠️';
             }
             toast.className = `${bgClass} px-3.5 py-2.5 rounded-lg shadow-lg text-xs flex items-center space-x-2 pointer-events-auto transition transform translate-y-2 opacity-0 duration-200 font-medium`;
-            toast.innerHTML = `<span class="font-bold">${icon}</span><span>${message}</span>`;
+            toast.innerHTML = '<span class="font-bold"></span><span></span>';
+            toast.firstElementChild.textContent = icon;
+            toast.lastElementChild.textContent = message;
             container.appendChild(toast);
             setTimeout(() => {
                 toast.classList.remove('translate-y-2', 'opacity-0');
@@ -343,8 +345,18 @@
         }
 
         function logout() {
+            const refresh = localStorage.getItem('refresh_token');
+            if (refresh) {
+                fetch('/api/v1/auth/logout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: refresh })
+                }).catch(() => {});
+            }
             localStorage.removeItem('access_token');
+            localStorage.removeItem('refresh_token');
             localStorage.removeItem('user_data');
+            document.cookie = 'access_token=; path=/; max-age=0';
             showToast('Сессия завершена', 'warning');
             updateAuthUI();
             setTimeout(() => window.location.reload(), 400);

@@ -175,7 +175,7 @@
             </button>
         </div>
 
-        <form id="contractDataForm" onsubmit="saveAndGenerateDocs(event)">
+        <form id="contractDataForm" class="modal-form" onsubmit="saveAndGenerateDocs(event)">
             <div class="modal-body">
                 <input type="hidden" id="cmOrderId">
 
@@ -281,7 +281,7 @@
             </button>
         </div>
 
-        <form id="inspectionForm" onsubmit="submitInspection(event)">
+        <form id="inspectionForm" class="modal-form" onsubmit="submitInspection(event)">
             <div class="modal-body">
                 <input type="hidden" id="inspOrderId">
                 <input type="hidden" id="inspItemId">
@@ -329,7 +329,7 @@
             </button>
         </div>
 
-        <form id="maintForm" onsubmit="submitMaintenance(event)">
+        <form id="maintForm" class="modal-form" onsubmit="submitMaintenance(event)">
             <div class="modal-body">
                 <input type="hidden" id="maintEquipId">
                 <input type="hidden" id="maintTargetStatus">
@@ -439,11 +439,38 @@
         }
     }
 
+    const ORDER_STATUS_LABELS = {
+        'PENDING': 'Ожидает рассмотрения',
+        'UNDER_REVIEW': 'Проверка документов',
+        'APPROVED': 'Одобрен',
+        'IN_PROGRESS': 'В работе',
+        'COMPLETED': 'Завершён',
+        'REJECTED': 'Отклонён',
+        'CANCELLED': 'Отменён'
+    };
+
+    const ORDER_STATUS_CLASSES = {
+        'PENDING': 'is-warn',
+        'UNDER_REVIEW': 'is-info',
+        'APPROVED': 'is-ok',
+        'IN_PROGRESS': 'is-info',
+        'COMPLETED': '',
+        'REJECTED': 'is-danger',
+        'CANCELLED': 'is-danger'
+    };
+
+    const DOC_STATUS_LABELS = {
+        'NOT_REQUIRED': 'Не требуется',
+        'PENDING_REVIEW': 'На проверке',
+        'VERIFIED': 'Подтверждено',
+        'REJECTED': 'Отклонено'
+    };
+
     async function refreshDashboard() {
         const user = getCurrentUser();
         if (!user || (user.role !== 'ADMIN' && user.role !== 'MANAGER')) {
             showToast('Доступ в диспетчерскую разрешен только персоналу', 'error');
-            setTimeout(() => window.location.href = '/login', 600);
+            setTimeout(() => window.location.href = '/login?next=/admin', 600);
             return;
         }
 
@@ -471,12 +498,8 @@
         }
 
         try {
-            const ordRes = await apiFetch('/api/v1/orders');
-            if (ordRes.ok) {
-                const d = await ordRes.json();
-                cachedOrders = d.items || [];
-                renderDispatcherOrders();
-            }
+            cachedOrders = await fetchAllOrders();
+            renderDispatcherOrders();
         } catch(e) {
             console.error('Failed to load orders', e);
         }
@@ -555,22 +578,28 @@
                 `;
             }
 
-            const docsReviewHtml = ord.items.filter(it => it.without_operator).map(it => {
+            const docsReviewHtml = (ord.items || []).filter(it => it.without_operator).map(it => {
+                const equipNameEsc = escapeHtml(it.equipment?.name || 'Техника');
                 if (!it.operator_document_url) {
-                    return `<div class="doc-missing">Удостоверение для «${it.equipment?.name}» не прикреплено клиентом</div>`;
+                    return `<div class="doc-missing">Удостоверение для «${equipNameEsc}» не прикреплено клиентом</div>`;
                 }
                 const isVerified = it.operator_document_status === 'VERIFIED';
+                const isRejected = it.operator_document_status === 'REJECTED';
+                const statusBadgeClass = isVerified ? 'is-ok' : isRejected ? 'is-danger' : 'is-warn';
+                const statusLabel = DOC_STATUS_LABELS[it.operator_document_status] || it.operator_document_status;
+                const canVerify = ord.status === 'PENDING' || ord.status === 'UNDER_REVIEW';
                 return `
                     <div class="doc-review">
                         <div class="doc-review-main">
-                            <span>Права машиниста (${it.equipment?.name}):</span>
+                            <span>Права машиниста (${equipNameEsc}):</span>
                             <button type="button" onclick="openFileWithAuth('/api/v1/orders/${ord.id}/items/${it.id}/document')" class="btn is-link">Смотреть скан</button>
-                            <span class="badge ${isVerified ? 'is-ok' : 'is-warn'}">${it.operator_document_status}</span>
+                            <span class="badge ${statusBadgeClass}">${statusLabel}</span>
                         </div>
+                        ${canVerify ? `
                         <div class="doc-inline">
                             <button type="button" onclick="verifyDoc(${ord.id}, ${it.id}, 'VERIFIED')" class="btn is-ok is-small">Подтвердить</button>
                             <button type="button" onclick="verifyDoc(${ord.id}, ${it.id}, 'REJECTED')" class="btn btn-outline is-small text-danger">Отклонить</button>
-                        </div>
+                        </div>` : ''}
                     </div>
                 `;
             }).join('');
@@ -580,8 +609,8 @@
             if (inv) {
                 if (inv.status === 'ISSUED') {
                     paymentActionHtml = `
-                        <button type="button" onclick="recordPayment(${inv.id}, '${inv.invoice_number}')" class="btn is-ok is-small">
-                            Зафиксировать оплату (${inv.amount.toFixed(2)} BYN)
+                        <button type="button" onclick="recordPayment(${inv.id}, '${escapeHtml(inv.invoice_number)}')" class="btn is-ok is-small">
+                            Зафиксировать оплату (${Number(inv.amount).toFixed(2)} BYN)
                         </button>
                     `;
                 } else if (inv.status === 'PAID') {
@@ -593,37 +622,74 @@
                 }
             }
 
+            const clientNameRaw = ord.client_legal_name || (ord.user ? ord.user.full_name_or_company : ord.contact_name);
+            const clientNameEsc = escapeHtml(clientNameRaw || 'Клиент');
+            const siteAddressEsc = escapeHtml(ord.site_address || '—');
+            const contactNameEsc = escapeHtml(ord.contact_name || '—');
+            const contactPhoneEsc = escapeHtml(ord.contact_phone || '—');
+            const orderNumEsc = escapeHtml(ord.order_number || String(ord.id));
+            const statusLabel = ORDER_STATUS_LABELS[ord.status] || ord.status;
+            const statusBadgeClass = ORDER_STATUS_CLASSES[ord.status] || 'is-dark';
+
+            let pdfButtonsHtml = '';
+            if (ord.contract_pdf_url || ord.invoice_pdf_url || ord.handover_act_pdf_url) {
+                pdfButtonsHtml = `
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin:6px 0;">
+                        ${ord.contract_pdf_url ? `
+                            <button type="button" onclick="downloadFileWithAuth('/api/v1/orders/${ord.id}/download/contract', 'contract_${orderNumEsc}.pdf')" class="btn btn-outline is-small">
+                                📄 Договор PDF
+                            </button>
+                        ` : ''}
+                        ${ord.invoice_pdf_url ? `
+                            <button type="button" onclick="downloadFileWithAuth('/api/v1/orders/${ord.id}/download/invoice', 'invoice_${orderNumEsc}.pdf')" class="btn btn-outline is-small">
+                                🧾 Счёт PDF
+                            </button>
+                        ` : ''}
+                        ${ord.handover_act_pdf_url ? `
+                            <button type="button" onclick="downloadFileWithAuth('/api/v1/orders/${ord.id}/download/act_handover', 'act_${orderNumEsc}.pdf')" class="btn btn-outline is-small">
+                                📋 Акт приёмки PDF
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+            }
+
             return `
                 <div class="queue-card">
                     <div class="queue-head">
                         <div class="queue-head-main">
-                            <h4 class="order-number">#${ord.order_number}</h4>
-                            <span class="badge is-dark">${ord.status}</span>
-                            <span class="text-muted">${ord.client_legal_name || (ord.user ? ord.user.full_name_or_company : ord.contact_name)}</span>
+                            <h4 class="order-number">#${orderNumEsc}</h4>
+                            <span class="badge ${statusBadgeClass}">${statusLabel}</span>
+                            <span class="text-muted">${clientNameEsc}</span>
                         </div>
                         <div class="order-sum">
-                            <strong>${ord.total_cost.toFixed(2)} BYN</strong>
+                            <strong>${Number(ord.total_cost || 0).toFixed(2)} BYN</strong>
                         </div>
                     </div>
 
                     <div class="queue-meta">
-                        <div><b>Объект</b>${ord.site_address}</div>
+                        <div><b>Объект</b>${siteAddressEsc}</div>
                         <div><b>Подача</b>${new Date(ord.delivery_datetime).toLocaleString('ru-RU')}</div>
-                        <div><b>Контакт</b>${ord.contact_name} (${ord.contact_phone})</div>
+                        <div><b>Контакт</b>${contactNameEsc} (${contactPhoneEsc})</div>
                     </div>
 
                     ${docsReviewHtml ? `<div style="margin:4px 0 8px;">${docsReviewHtml}</div>` : ''}
+                    ${pdfButtonsHtml}
 
                     <div class="queue-tools">
                         <div class="queue-tools-group">
                             <button type="button" onclick="openContractModal(${ord.id})" class="btn btn-outline is-small">
                                 Окно договора и PDF
                             </button>
-                            ${ord.items.map(it => `
-                                <button type="button" onclick="openInspectionModal(${ord.id}, ${it.id}, '${it.equipment?.name || 'Техника'}')" class="btn btn-outline is-small text-warn">
-                                    Приёмка (${it.equipment?.name})
-                                </button>
-                            `).join('')}
+                            ${(ord.items || []).map(it => {
+                                const eqNameRaw = String(it.equipment?.name || 'Техника');
+                                const eqNameJs = eqNameRaw.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/</g, '\\u003c');
+                                return `
+                                    <button type="button" onclick="openInspectionModal(${ord.id}, ${it.id}, '${eqNameJs}')" class="btn btn-outline is-small text-warn">
+                                        Приёмка (${escapeHtml(eqNameRaw)})
+                                    </button>
+                                `;
+                            }).join('')}
                             ${paymentActionHtml}
                         </div>
                         <div class="queue-tools-group">
@@ -882,25 +948,27 @@
                     bookingsListHtml = `
                         <div class="timeline-note">
                             <span>Машина на техническом обслуживании / ремонте (бронирование закрыто)</span>
-                            <span class="badge is-danger">MAINTENANCE</span>
+                            <span class="badge is-danger">На ТО / Ремонте</span>
                         </div>
                     `;
                 } else if (eq.bookings && eq.bookings.length > 0) {
                     bookingsListHtml = eq.bookings.map(b => {
                         const cacheIdx = window.timelineBookingsCache.length;
                         window.timelineBookingsCache.push({ booking: b, equipName: eq.equipment_name });
+                        const bStatusLabel = ORDER_STATUS_LABELS[b.order_status] || b.order_status;
+                        const bBadgeClass = ORDER_STATUS_CLASSES[b.order_status] || 'is-info';
                         return `
                             <div onclick="showBookingDetailById(${cacheIdx})" class="booking-line">
                                 <div class="booking-line-main">
                                     <span class="legend-dot is-busy"></span>
-                                    <span class="mono">${b.start_date} — ${b.end_date}</span>
+                                    <span class="mono">${escapeHtml(b.start_date)} — ${escapeHtml(b.end_date)}</span>
                                     <span class="text-muted">(${b.shifts_count} см)</span>
-                                    <span>#${b.order_number}</span>
-                                    <span class="text-muted">(${b.client_name})</span>
+                                    <span>#${escapeHtml(b.order_number)}</span>
+                                    <span class="text-muted">(${escapeHtml(b.client_name)})</span>
                                 </div>
                                 <div class="booking-line-note">
-                                    <span>${b.site_address}</span>
-                                    <span class="badge is-info">${b.order_status}</span>
+                                    <span>${escapeHtml(b.site_address)}</span>
+                                    <span class="badge ${bBadgeClass}">${bStatusLabel}</span>
                                 </div>
                             </div>
                         `;
@@ -935,7 +1003,7 @@
                 `;
             }).join('');
         } catch(e) {
-            container.innerHTML = `<div class="loading-block text-danger">${e.message}</div>`;
+            container.innerHTML = `<div class="loading-block text-danger">${escapeHtml(e.message)}</div>`;
         }
     }
 
@@ -967,10 +1035,13 @@
                 let statusBadge = '';
                 let actionBtn = '';
 
+                const eqNameRaw = String(eq.name || 'Техника');
+                const eqNameJs = eqNameRaw.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/</g, '\\u003c');
+
                 if (eq.status === 'AVAILABLE') {
                     statusBadge = '<span class="badge is-ok">В строю</span>';
                     actionBtn = `
-                        <button type="button" onclick="openMaintModal(${eq.id}, '${eq.name}', 'MAINTENANCE')" class="btn btn-outline is-small text-warn">
+                        <button type="button" onclick="openMaintModal(${eq.id}, '${eqNameJs}', 'MAINTENANCE')" class="btn btn-outline is-small text-warn">
                             На ТО / Ремонт
                         </button>
                     `;
@@ -982,19 +1053,19 @@
                         </button>
                     `;
                 } else {
-                    statusBadge = `<span class="badge">${eq.status}</span>`;
+                    statusBadge = `<span class="badge">${escapeHtml(eq.status)}</span>`;
                 }
 
                 const maintNotes = eq.specifications && eq.specifications.maintenance_notes ? eq.specifications.maintenance_notes : '—';
 
                 return `
                     <tr>
-                        <td>${eq.name}</td>
-                        <td>${eq.category ? eq.category.name : '—'}</td>
+                        <td>${escapeHtml(eqNameRaw)}</td>
+                        <td>${escapeHtml(eq.category ? eq.category.name : '—')}</td>
                         <td>${eq.delivery_type === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом'}</td>
-                        <td class="num">${eq.price_per_shift.toFixed(2)} BYN</td>
+                        <td class="num">${Number(eq.price_per_shift || 0).toFixed(2)} BYN</td>
                         <td>${statusBadge}</td>
-                        <td class="muted">${maintNotes}</td>
+                        <td class="muted">${escapeHtml(maintNotes)}</td>
                         <td class="num">${actionBtn}</td>
                     </tr>
                 `;

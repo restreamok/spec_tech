@@ -1,8 +1,12 @@
 """Общие фикстуры тестов «СпецТехАренда» (pytest).
 
-По умолчанию используется SQLite in-memory. Для проверки конкурентности
-на реальном PostgreSQL задайте переменную окружения TEST_DATABASE_URL, например:
-    TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/spetsteh_test
+Тесты выполняются на реальном PostgreSQL (как и приложение). По умолчанию
+используется отдельная база `<имя рабочей БД>_test` на том же сервере, что и в
+.env, например `spetsteh_db_test`. Свою базу можно задать переменной окружения:
+    TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/spetsteh_db_test
+
+ВАЖНО: основная база приложения (spetsteh_db) не затрагивается — схема тестовой
+базы пересоздаётся перед каждым тестом.
 """
 import asyncio
 import os
@@ -13,6 +17,7 @@ from pathlib import Path
 import bcrypt
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -33,19 +38,36 @@ from app.models.category import Category  # noqa: E402
 from app.models.equipment import DeliveryType, Equipment, EquipmentStatus  # noqa: E402
 from app.models.user import CustomerType, User, UserRole  # noqa: E402
 
-TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+PRODUCTION_DB_NAME = make_url(str(settings.DATABASE_URL)).database or "spetsteh_db"
+TEST_DB_NAME = f"{PRODUCTION_DB_NAME}_test"
+
+
+def _default_test_database_url() -> str:
+    """URL тестовой базы: та же СУБД, что и в конфиге, но БД с суффиксом _test."""
+    base = make_url(str(settings.DATABASE_URL))
+    return base.set(database=TEST_DB_NAME).render_as_string(hide_password=False)
+
+
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL") or _default_test_database_url()
+
+# Страховка: тесты никогда не должны стирать рабочую базу приложения.
+if make_url(str(TEST_DATABASE_URL)).database != TEST_DB_NAME:
+    raise RuntimeError(
+        f"Тестовая база должна называться «{TEST_DB_NAME}». "
+        f"Получено: {make_url(str(TEST_DATABASE_URL)).database!r}."
+    )
+
 IS_POSTGRES = TEST_DATABASE_URL.startswith("postgresql")
 
 # Для PostgreSQL используем NullPool: тесты и конкурентные сценарии могут
 # выполняться в разных event loop, переиспользование asyncpg-соединений между
 # ними приводит к ошибкам «attached to a different loop».
-engine_kwargs = {"poolclass": NullPool} if IS_POSTGRES else {}
-engine = create_async_engine(TEST_DATABASE_URL, echo=False, **engine_kwargs)
+engine = create_async_engine(TEST_DATABASE_URL, echo=False, poolclass=NullPool)
 TestSessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
 PASSWORDS = {
     "admin": "Admin123!",
-    "manager": "Manager123!",
+    "manager": "ManagerSecret2026!",
     "client1": "Client123!",
     "client2": "Client123!",
 }
@@ -76,6 +98,7 @@ async def _reset_database() -> None:
                     hashed_password=_fast_hash(PASSWORDS[key]),
                     full_name_or_company=full_name,
                     phone="+375291112233",
+                    phone_verified_at=datetime.now(timezone.utc),
                     role=role,
                     customer_type=CustomerType.INDIVIDUAL,
                     is_active=True,

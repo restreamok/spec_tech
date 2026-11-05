@@ -86,8 +86,19 @@ class SlidingWindowRateLimiter:
 login_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=60)
 register_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=60)
 refresh_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=60)
+sms_send_limiter = SlidingWindowRateLimiter(
+    max_requests=settings.SMS_MAX_PER_IP_PER_HOUR,
+    window_seconds=3600,
+)
+sms_verify_limiter = SlidingWindowRateLimiter(max_requests=20, window_seconds=3600)
 
-ALL_LIMITERS = (login_limiter, register_limiter, refresh_limiter)
+ALL_LIMITERS = (
+    login_limiter,
+    register_limiter,
+    refresh_limiter,
+    sms_send_limiter,
+    sms_verify_limiter,
+)
 
 
 def reset_all_limiters() -> None:

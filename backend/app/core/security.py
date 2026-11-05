@@ -1,8 +1,27 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Union
+import uuid
 import bcrypt
 import jwt
 from app.core.config import settings
+
+# In-memory store для отозванных токенов (jti).
+# Для одного процесса Uvicorn этого достаточно; при рестарте или нескольких
+# воркерах реестр теряется — для production нужен Redis/БД.
+REVOKED_TOKENS: set[str] = set()
+
+
+def revoke_token(jti: str) -> None:
+    """Добавляет идентификатор jti в черный список отозванных токенов."""
+    if jti:
+        REVOKED_TOKENS.add(str(jti))
+
+
+def is_token_revoked(jti: Optional[str]) -> bool:
+    """Проверяет, был ли данный jti отозван."""
+    if not jti:
+        return False
+    return str(jti) in REVOKED_TOKENS
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -55,7 +74,8 @@ def create_refresh_token(
         "sub": str(subject),
         "exp": expire,
         "iat": now,
-        "type": "refresh"
+        "type": "refresh",
+        "jti": uuid.uuid4().hex
     }
     
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)

@@ -21,7 +21,7 @@ INITIAL_USERS = [
     },
     {
         "email": "manager@spetsteh.by",
-        "password": "Manager123!",
+        "password": "ManagerSecret2026!",
         "full_name_or_company": "Диспетчер Арендного Парка",
         "phone": "+375292223344",
         "role": UserRole.MANAGER,
@@ -29,12 +29,25 @@ INITIAL_USERS = [
         "is_active": True
     },
     {
-        "email": "client@spetsteh.by",
-        "password": "Client123!",
-        "full_name_or_company": "Иванов Иван Иванович",
+        "email": "client1@stroika.by",
+        "password": "ClientPass123!",
+        "full_name_or_company": "ОАО «МинскПромСтрой»",
+        "company_name": "ОАО «МинскПромСтрой»",
+        "unp": "100123456",
         "phone": "+375293334455",
-        "role": UserRole.CLIENT,
-        "customer_type": CustomerType.INDIVIDUAL,
+        "role": UserRole.CUSTOMER,
+        "customer_type": CustomerType.LEGAL_ENTITY,
+        "is_active": True
+    },
+    {
+        "email": "client2@belmonolit.by",
+        "password": "ClientPass123!",
+        "full_name_or_company": "ОДО «БелМонолит»",
+        "company_name": "ОДО «БелМонолит»",
+        "unp": "190987654",
+        "phone": "+375294445566",
+        "role": UserRole.CUSTOMER,
+        "customer_type": CustomerType.LEGAL_ENTITY,
         "is_active": True
     },
     {
@@ -44,8 +57,17 @@ INITIAL_USERS = [
         "company_name": "ООО «СтройБелМонолит»",
         "unp": "193645821",
         "phone": "+375173004050",
-        "role": UserRole.CLIENT,
+        "role": UserRole.CUSTOMER,
         "customer_type": CustomerType.LEGAL_ENTITY,
+        "is_active": True
+    },
+    {
+        "email": "client@spetsteh.by",
+        "password": "Client123!",
+        "full_name_or_company": "Иванов Иван Иванович",
+        "phone": "+375293334455",
+        "role": UserRole.CUSTOMER,
+        "customer_type": CustomerType.INDIVIDUAL,
         "is_active": True
     }
 ]

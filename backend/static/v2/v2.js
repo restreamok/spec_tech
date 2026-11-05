@@ -70,6 +70,30 @@
         return fetch(url, request);
     }
 
+    async function fetchAllOrders(pageSize) {
+        const size = pageSize || 100;
+        const items = [];
+        let page = 1;
+        let pages = 1;
+        while (page <= pages) {
+            const response = await apiFetch('/api/v1/orders?page=' + page + '&page_size=' + size);
+            if (!response.ok) {
+                let body = null;
+                try {
+                    body = await response.json();
+                } catch (error) {
+                    /* тело ответа не JSON */
+                }
+                throw new Error(apiErrorMessage(body, 'Не удалось загрузить заказы'));
+            }
+            const data = await response.json();
+            items.push(...(data.items || []));
+            pages = Number(data.pages) || 1;
+            page += 1;
+        }
+        return items;
+    }
+
     async function downloadFileWithAuth(url, filename) {
         const token = getAuthToken();
         if (!token) {
@@ -174,13 +198,37 @@
     }
 
     function logout() {
+        const refresh = localStorage.getItem('refresh_token');
+        if (refresh) {
+            try {
+                fetch('/api/v1/auth/logout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: refresh })
+                }).catch(() => {});
+            } catch (e) {}
+        }
         localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
         localStorage.removeItem('user_data');
+        document.cookie = 'access_token=; path=/; max-age=0';
         showToast('Сессия завершена', 'warning');
         updateAuthUI();
         window.setTimeout(function () {
             window.location.reload();
         }, 400);
+    }
+
+    function escapeHtml(str) {
+        if (str === null || str === undefined) {
+            return '';
+        }
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     function getPluralWord(count, one, few, many) {
@@ -460,11 +508,13 @@
         getAuthToken: getAuthToken,
         getCurrentUser: getCurrentUser,
         apiFetch: apiFetch,
+        fetchAllOrders: fetchAllOrders,
         apiErrorMessage: apiErrorMessage,
         downloadFileWithAuth: downloadFileWithAuth,
         openFileWithAuth: openFileWithAuth,
         updateAuthUI: updateAuthUI,
         logout: logout,
+        escapeHtml: escapeHtml,
         getPluralWord: getPluralWord,
         formatMoney: formatMoney,
         cart: {
@@ -483,11 +533,13 @@
     window.getAuthToken = getAuthToken;
     window.getCurrentUser = getCurrentUser;
     window.apiFetch = apiFetch;
+    window.fetchAllOrders = fetchAllOrders;
     window.apiErrorMessage = apiErrorMessage;
     window.downloadFileWithAuth = downloadFileWithAuth;
     window.openFileWithAuth = openFileWithAuth;
     window.updateAuthUI = updateAuthUI;
     window.logout = logout;
+    window.escapeHtml = escapeHtml;
     window.getPluralWord = getPluralWord;
     window.formatMoney = formatMoney;
 })();

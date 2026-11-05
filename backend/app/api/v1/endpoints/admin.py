@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -23,7 +23,7 @@ from app.schemas.equipment import EquipmentResponse
 router = APIRouter()
 
 
-@router.get("/dashboard-stats", response_model=DashboardStatsResponse, summary="Сводная статистика диспетчера и KPI автопарка (Yandex Fleet)")
+@router.get("/dashboard-stats", response_model=DashboardStatsResponse, summary="Сводная статистика диспетчера и KPI автопарка")
 async def get_dashboard_stats(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff)
@@ -124,8 +124,8 @@ async def get_dashboard_stats(
 
 @router.patch("/equipment/{equipment_id}/maintenance", response_model=EquipmentResponse, summary="Управление сервисом и ТО техники (отправка в ремонт / ввод в строй)")
 async def update_equipment_maintenance(
-    equipment_id: int,
-    maint_in: EquipmentMaintenanceUpdate,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID техники"),
+    maint_in: EquipmentMaintenanceUpdate = Body(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff)
 ):

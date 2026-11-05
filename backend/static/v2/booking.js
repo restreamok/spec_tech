@@ -1,0 +1,315 @@
+(() => {
+    const modal = document.getElementById('bookingModal');
+    if (!modal) return;
+
+    const startTimeSelect = document.getElementById('modalStartTime');
+    const hoursSelect = document.getElementById('modalHours');
+    const rentalModeInput = document.getElementById('modalRentalMode');
+    const submitBtn = document.getElementById('submitOrderBtn');
+
+    const toast = (message, type) => {
+        if (typeof window.showToast === 'function') {
+            window.showToast(message, type);
+        } else if (type === 'error') {
+            console.error(message);
+        }
+    };
+
+    (function initHourlyOptions() {
+        for (let hour = 8; hour <= 18; hour += 1) {
+            const option = document.createElement('option');
+            option.value = String(hour).padStart(2, '0') + ':00';
+            option.textContent = option.value;
+            startTimeSelect.appendChild(option);
+        }
+        startTimeSelect.value = '10:00';
+
+        for (let hours = 2; hours <= 12; hours += 1) {
+            const option = document.createElement('option');
+            option.value = String(hours);
+            option.textContent = hours + ' ч';
+            hoursSelect.appendChild(option);
+        }
+        hoursSelect.value = '4';
+    })();
+
+    function setRentalMode(mode) {
+        rentalModeInput.value = mode;
+        const isHourly = mode === 'HOURLY';
+
+        document.querySelectorAll('#modalModeSwitch button').forEach((button) => {
+            const active = button.dataset.mode === mode;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        document.getElementById('modalEndDateField').hidden = isHourly;
+        document.getElementById('modalEndDate').required = !isHourly;
+        document.getElementById('modalStartTimeField').hidden = !isHourly;
+        startTimeSelect.required = isHourly;
+        document.getElementById('modalHoursField').hidden = !isHourly;
+        hoursSelect.required = isHourly;
+        document.getElementById('modalStartDateLabel').innerHTML = isHourly
+            ? 'Дата работы <span class="req">*</span>'
+            : 'Дата начала <span class="req">*</span>';
+        document.getElementById('modalModeNote').textContent = isHourly
+            ? 'По часам: от 2 до 12 часов в пределах одного дня. Работа — с 08:00 до 20:00, подача оплачивается отдельно.'
+            : 'Смена — 8 часов работы на объекте. Для нескольких дней укажите дату окончания.';
+
+        if (isHourly) {
+            const startDate = document.getElementById('modalStartDate').value;
+            if (startDate) {
+                document.getElementById('modalEndDate').value = startDate;
+            }
+        }
+        recalculateEstimate();
+    }
+
+    function open(data) {
+        const user = typeof window.getCurrentUser === 'function' ? window.getCurrentUser() : null;
+        if (!user || !user.email) {
+            toast('Для оформления заявки на аренду войдите в аккаунт', 'warning');
+            window.setTimeout(() => {
+                window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+            }, 900);
+            return;
+        }
+
+        document.getElementById('modalEquipId').value = data.id;
+        document.getElementById('modalEquipName').textContent = data.name || 'Спецтехника';
+        document.getElementById('modalPricePerShift').value = Number(data.price) || 0;
+        document.getElementById('modalPricePerHour').value = Number(data.price_hour) || 0;
+        document.getElementById('modalDeliveryPrice').value = Number(data.delivery_price) || 0;
+        document.getElementById('modalDeliveryType').value = data.delivery_type || '';
+
+        document.querySelector('#modalModeSwitch [data-mode="SHIFT"]').textContent =
+            'Смена 8 ч · ' + (Number(data.price) || 0).toFixed(0) + ' BYN';
+        document.querySelector('#modalModeSwitch [data-mode="HOURLY"]').textContent =
+            'По часам · ' + (Number(data.price_hour) || 0).toFixed(0) + ' BYN/ч';
+
+        setRentalMode('SHIFT');
+
+        const today = new Date((modal.dataset.today || new Date().toISOString().split('T')[0]) + 'T00:00:00');
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const dayAfter = new Date(tomorrow);
+        dayAfter.setDate(dayAfter.getDate() + 2);
+
+        const toLocalIso = (value) => {
+            const year = value.getFullYear();
+            const month = String(value.getMonth() + 1).padStart(2, '0');
+            const day = String(value.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        };
+
+        document.getElementById('modalStartDate').value = toLocalIso(tomorrow);
+        document.getElementById('modalEndDate').value = toLocalIso(dayAfter);
+        document.getElementById('modalContactName').value = user.full_name_or_company || '';
+        document.getElementById('modalContactPhone').value = user.phone || '';
+
+        const withoutOpBlock = document.getElementById('withoutOperatorBlock');
+        const reqDocEl = document.getElementById('operatorDocReq');
+        const checkEl = document.getElementById('modalWithoutOp');
+        checkEl.checked = false;
+        toggleLicenseUpload(false);
+
+        if (data.allow_without_operator) {
+            withoutOpBlock.classList.remove('hidden');
+            reqDocEl.textContent = `Требуется квалификационный документ: ${data.required_doc || 'Удостоверение машиниста соответствующей категории'}`;
+        } else {
+            withoutOpBlock.classList.add('hidden');
+        }
+
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Подтвердить и отправить заявку';
+
+        recalculateEstimate();
+        modal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function close() {
+        modal.classList.add('hidden');
+        document.body.style.overflow = '';
+    }
+
+    function toggleLicenseUpload(checked) {
+        document.getElementById('licenseUploadField').classList.toggle('hidden', !checked);
+    }
+
+    function recalculateEstimate() {
+        const mode = rentalModeInput.value;
+        const startStr = document.getElementById('modalStartDate').value;
+        const endStr = document.getElementById('modalEndDate').value;
+        const shiftPrice = parseFloat(document.getElementById('modalPricePerShift').value) || 0;
+        const hourPrice = parseFloat(document.getElementById('modalPricePerHour').value) || 0;
+        const delivPrice = parseFloat(document.getElementById('modalDeliveryPrice').value) || 0;
+
+        if (!startStr) return;
+
+        const countEl = document.getElementById('calcShiftsCount');
+        const unitEl = document.getElementById('calcUnitLabel');
+        const costEl = document.getElementById('calcShiftsCost');
+        const savingsRow = document.getElementById('calcSavingsRow');
+        const savingsEl = document.getElementById('calcSavings');
+
+        let workCost = 0;
+
+        if (mode === 'HOURLY') {
+            if (!hourPrice) {
+                countEl.textContent = 'Нет тарифа';
+                unitEl.textContent = '';
+                costEl.textContent = '—';
+                savingsRow.hidden = true;
+                return;
+            }
+
+            const startMinutes = Number(startTimeSelect.value.split(':')[0]) * 60
+                + Number(startTimeSelect.value.split(':')[1]);
+            const maxHours = Math.floor((20 * 60 - startMinutes) / 60);
+            let hours = Number(hoursSelect.value) || 2;
+            if (hours > maxHours) {
+                hours = Math.max(2, maxHours);
+                hoursSelect.value = String(hours);
+            }
+
+            const endMinutes = startMinutes + hours * 60;
+            const endTime = String(Math.floor(endMinutes / 60)).padStart(2, '0') + ':'
+                + String(endMinutes % 60).padStart(2, '0');
+
+            workCost = hourPrice * hours;
+            countEl.textContent = hours + ' ч';
+            unitEl.textContent = startTimeSelect.value + '–' + endTime;
+            costEl.textContent = workCost.toFixed(2) + ' BYN';
+
+            const saving = Math.max(0, workCost - shiftPrice);
+            savingsRow.hidden = saving <= 0;
+            savingsEl.textContent = saving.toFixed(2) + ' BYN';
+        } else {
+            if (!endStr) return;
+            const start = new Date(startStr);
+            const end = new Date(endStr);
+            if (end < start) {
+                countEl.textContent = 'Ошибка дат';
+                unitEl.textContent = '';
+                costEl.textContent = '—';
+                savingsRow.hidden = true;
+                return;
+            }
+
+            const shifts = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
+            workCost = shifts * shiftPrice;
+            countEl.textContent = shifts + ' ' + (shifts === 1 ? 'смена' : 'смены');
+            unitEl.textContent = (shifts * 8) + ' ч';
+            costEl.textContent = workCost.toFixed(2) + ' BYN';
+            savingsRow.hidden = true;
+        }
+
+        const total = workCost + delivPrice;
+        const vat = total * 20 / 120;
+
+        document.getElementById('calcDeliveryCost').textContent = delivPrice.toFixed(2) + ' BYN';
+        document.getElementById('calcTotalCost').textContent = total.toFixed(2) + ' BYN';
+        document.getElementById('calcVatAmount').textContent = vat.toFixed(2) + ' BYN';
+    }
+
+    async function submitBooking(event) {
+        event.preventDefault();
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Оформление...';
+
+        const equipId = parseInt(document.getElementById('modalEquipId').value, 10);
+        const startDate = document.getElementById('modalStartDate').value;
+        const endDate = document.getElementById('modalEndDate').value;
+        const deliveryTime = document.getElementById('modalDeliveryTime').value;
+        const siteAddress = document.getElementById('modalSiteAddress').value;
+        const contactName = document.getElementById('modalContactName').value;
+        const contactPhone = document.getElementById('modalContactPhone').value;
+        const withoutOp = document.getElementById('modalWithoutOp').checked;
+        const delivType = document.getElementById('modalDeliveryType').value;
+        const licenseFileInput = document.getElementById('modalLicenseFile');
+        const rentalMode = document.getElementById('modalRentalMode').value;
+        const startTime = document.getElementById('modalStartTime').value;
+        const hoursCount = Number(document.getElementById('modalHours').value);
+
+        const item = {
+            equipment_id: equipId,
+            rental_mode: rentalMode,
+            start_date: startDate,
+            without_operator: withoutOp
+        };
+        if (rentalMode === 'HOURLY') {
+            item.end_date = startDate;
+            item.start_time = startTime;
+            item.hours_count = hoursCount;
+        } else {
+            item.end_date = endDate;
+        }
+
+        const payload = {
+            site_address: siteAddress,
+            contact_name: contactName,
+            contact_phone: contactPhone,
+            delivery_datetime: `${startDate}T${deliveryTime}:00`,
+            customer_notes: withoutOp ? 'Заявка с арендой без машиниста (удостоверение прикреплено)' : 'Аренда с экипажем компании',
+            items: [item]
+        };
+
+        try {
+            const res = await window.apiFetch('/api/v1/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(window.apiErrorMessage(err, 'Ошибка создания заказа'));
+            }
+
+            const createdOrder = await res.json();
+            const orderId = createdOrder.id;
+            const itemId = createdOrder.items[0].id;
+
+            if (withoutOp && licenseFileInput.files && licenseFileInput.files[0]) {
+                const formData = new FormData();
+                formData.append('file', licenseFileInput.files[0]);
+                await window.apiFetch(`/api/v1/orders/${orderId}/items/${itemId}/document`, {
+                    method: 'POST',
+                    body: formData
+                });
+            }
+
+            toast(`Заказ #${createdOrder.order_number} успешно отправлен диспетчеру!`, 'success');
+            close();
+            window.setTimeout(() => window.location.href = '/cabinet', 1000);
+        } catch (err) {
+            toast(err.message, 'error');
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Подтвердить и отправить заявку';
+        }
+    }
+
+    document.querySelectorAll('#modalModeSwitch button').forEach((button) => {
+        button.addEventListener('click', () => setRentalMode(button.dataset.mode));
+    });
+
+    modal.addEventListener('click', (event) => {
+        if (event.target === event.currentTarget) close();
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
+            close();
+        }
+    });
+
+    window.setRentalMode = setRentalMode;
+    window.closeBookingModal = close;
+    window.toggleLicenseUpload = toggleLicenseUpload;
+    window.recalculateEstimate = recalculateEstimate;
+    window.submitBooking = submitBooking;
+
+    window.STA = window.STA || {};
+    window.STA.booking = { open: open, close: close };
+})();

@@ -50,6 +50,7 @@
                  data-id="{{ eq.id }}"
                  data-display-name="{{ eq.name }}"
                  data-price="{{ eq.price_per_shift }}"
+                 data-price-hour="{{ eq.price_per_hour }}"
                  data-delivery-price="{{ eq.delivery_price }}"
                  data-delivery="{{ eq.delivery_type.value if eq.delivery_type else '' }}"
                  data-without-op="{{ 'true' if eq.allow_without_operator else 'false' }}"
@@ -70,7 +71,14 @@
                 <h3><a href="/equipment/{{ eq.id }}">{{ eq.name }}</a></h3>
                 <p class="eq-specs">{{ eq|spec_summary }}</p>
                 <div class="eq-foot">
-                    <div class="price"><strong>{{ eq.price_per_shift|price }}</strong><span>BYN / смена</span></div>
+                    <div class="price">
+                        <strong>{{ eq.price_per_shift|price }}</strong><span>BYN / смена</span>
+                        <div class="price-secondary">или <strong>{{ eq.price_per_hour|price }} BYN / час</strong> · от 2 ч</div>
+                        {% set hourly_eight = eq.price_per_hour * 8 %}
+                        {% if hourly_eight > eq.price_per_shift %}
+                        <div class="price-secondary">Смена выгоднее на {{ (hourly_eight - eq.price_per_shift)|price }} BYN</div>
+                        {% endif %}
+                    </div>
                     <button type="button" class="eq-add" data-add-to-cart aria-label="Добавить {{ eq.name }} в корзину" title="В корзину">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
                             <path d="M3.5 4.5h2l2 10.5h10.2l2-8H6"></path>
@@ -93,89 +101,11 @@
     </div>
 </div>
 
-<div id="bookingModal" class="booking-modal hidden" data-today="{{ today }}" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal-panel">
-        <div class="modal-head">
-            <div>
-                <p>Заявка на аренду</p>
-                <h2 id="modalTitle">Выбор дат</h2>
-                <p id="modalEquipName" style="margin-top:6px;color:var(--ink-soft);font-family:var(--font-sans);font-size:13px;letter-spacing:0;text-transform:none;">Спецтехника</p>
-            </div>
-            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeBookingModal()">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-                    <path d="M6 6l12 12M18 6L6 18"></path>
-                </svg>
-            </button>
-        </div>
-
-        <form id="bookingForm" onsubmit="submitBooking(event)">
-            <div class="modal-body">
-                <input type="hidden" id="modalEquipId">
-                <input type="hidden" id="modalPricePerShift">
-                <input type="hidden" id="modalDeliveryPrice">
-                <input type="hidden" id="modalDeliveryType">
-
-                <div class="form-grid">
-                    <div class="field">
-                        <label for="modalStartDate">Дата начала <span class="req">*</span></label>
-                        <input type="date" id="modalStartDate" required onchange="recalculateEstimate()">
-                    </div>
-                    <div class="field">
-                        <label for="modalEndDate">Дата окончания <span class="req">*</span></label>
-                        <input type="date" id="modalEndDate" required onchange="recalculateEstimate()">
-                    </div>
-                    <div class="field">
-                        <label for="modalDeliveryTime">Время подачи <span class="req">*</span></label>
-                        <input type="time" id="modalDeliveryTime" value="08:30" required>
-                    </div>
-                    <div class="field field-full">
-                        <label for="modalSiteAddress">Адрес объекта <span class="req">*</span></label>
-                        <input type="text" id="modalSiteAddress" placeholder="г. Минск, пр-т Победителей, 84" minlength="5" maxlength="255" required>
-                    </div>
-                    <div class="field">
-                        <label for="modalContactName">Контактное лицо <span class="req">*</span></label>
-                        <input type="text" id="modalContactName" placeholder="Ковалев А.С." minlength="2" maxlength="150" required>
-                    </div>
-                    <div class="field">
-                        <label for="modalContactPhone">Телефон <span class="req">*</span></label>
-                        <input type="text" id="modalContactPhone" placeholder="+375293334455" minlength="7" maxlength="25" required>
-                    </div>
-                </div>
-
-                <div class="form-section" id="withoutOperatorBlock" style="margin-top:22px;padding-bottom:0;">
-                    <label class="checkbox-row">
-                        <input type="checkbox" id="modalWithoutOp" onchange="toggleLicenseUpload(this.checked)">
-                        <span>Аренда без нашего машиниста</span>
-                    </label>
-                    <p class="field-note" id="operatorDocReq" style="margin-top:8px;">Требуется квалификационный документ.</p>
-                    <div class="field file-field hidden" id="licenseUploadField" style="margin-top:10px;">
-                        <label for="modalLicenseFile">Удостоверение машиниста</label>
-                        <input type="file" id="modalLicenseFile" accept=".pdf,.jpg,.jpeg,.png,.webp">
-                        <p class="field-note">PDF или изображение до 5 МБ. Документ проверит диспетчер.</p>
-                    </div>
-                </div>
-
-                <div class="summary-card" style="margin-top:22px;">
-                    <h2>Предварительный расчёт</h2>
-                    <div class="summary-row"><span id="calcShiftsCount">—</span><span>смены</span></div>
-                    <div class="summary-row"><span>Стоимость смен</span><span id="calcShiftsCost">0.00 BYN</span></div>
-                    <div class="summary-row"><span>Доставка</span><span id="calcDeliveryCost">0.00 BYN</span></div>
-                    <div class="summary-row is-muted"><span>В том числе НДС 20%</span><span id="calcVatAmount">0.00 BYN</span></div>
-                    <div class="summary-total"><span>Итого</span><strong id="calcTotalCost">0.00 BYN</strong></div>
-                </div>
-                <p class="summary-note">Итоговая стоимость подтверждается диспетчером после проверки занятости машины и условий подачи.</p>
-            </div>
-
-            <div class="modal-foot">
-                <div class="modal-total">Заявка не является оплатой<span><strong>Без предоплаты</strong></span></div>
-                <button type="submit" class="btn btn-dark" id="submitOrderBtn">Подтвердить и отправить заявку</button>
-            </div>
-        </form>
-    </div>
-</div>
+{% include "partials/_booking_modal.html" %}
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/v2/booking.js?v=20261104a"></script>
 <script>
     (() => {
         const grid = document.getElementById('catalogGrid');
@@ -201,6 +131,7 @@
                 id: Number(card.dataset.id),
                 name: card.dataset.displayName,
                 price: Number(card.dataset.price),
+                price_hour: Number(card.dataset.priceHour),
                 delivery_price: Number(card.dataset.deliveryPrice),
                 delivery_type: card.dataset.delivery,
                 allow_without_operator: card.dataset.withoutOp === 'true',
@@ -305,6 +236,7 @@
                 id: data.id,
                 name: data.name,
                 price: data.price,
+                price_hour: data.price_hour,
                 delivery_price: data.delivery_price,
                 delivery_type: data.delivery_type,
                 allow_without_operator: data.allow_without_operator,
@@ -347,165 +279,9 @@
                 showToast('Машина на техническом обслуживании. Выберите другую единицу.', 'warning');
                 return;
             }
-            openBookingModal(data);
+            window.STA.booking.open(data);
         };
 
-        function openBookingModal(data) {
-            const user = getCurrentUser();
-            if (!user || !user.email) {
-                showToast('Для оформления заявки на аренду войдите в аккаунт', 'warning');
-                window.setTimeout(() => {
-                    window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
-                }, 900);
-                return;
-            }
-
-            document.getElementById('modalEquipId').value = data.id;
-            document.getElementById('modalEquipName').textContent = data.name;
-            document.getElementById('modalPricePerShift').value = data.price;
-            document.getElementById('modalDeliveryPrice').value = data.delivery_price;
-            document.getElementById('modalDeliveryType').value = data.delivery_type;
-
-            const today = new Date((document.getElementById('bookingModal').dataset.today || new Date().toISOString().split('T')[0]) + 'T00:00:00');
-            const tomorrow = new Date(today);
-            tomorrow.setDate(tomorrow.getDate() + 1);
-            const dayAfter = new Date(tomorrow);
-            dayAfter.setDate(dayAfter.getDate() + 2);
-
-            const toLocalIso = (value) => {
-                const year = value.getFullYear();
-                const month = String(value.getMonth() + 1).padStart(2, '0');
-                const day = String(value.getDate()).padStart(2, '0');
-                return `${year}-${month}-${day}`;
-            };
-            document.getElementById('modalStartDate').value = toLocalIso(tomorrow);
-            document.getElementById('modalEndDate').value = toLocalIso(dayAfter);
-            document.getElementById('modalContactName').value = user.full_name_or_company || '';
-            document.getElementById('modalContactPhone').value = user.phone || '';
-
-            const withoutOpBlock = document.getElementById('withoutOperatorBlock');
-            const reqDocEl = document.getElementById('operatorDocReq');
-            const checkEl = document.getElementById('modalWithoutOp');
-            checkEl.checked = false;
-            toggleLicenseUpload(false);
-
-            if (data.allow_without_operator) {
-                withoutOpBlock.classList.remove('hidden');
-                reqDocEl.textContent = `Требуется квалификационный документ: ${data.required_doc || 'Удостоверение машиниста соответствующей категории'}`;
-            } else {
-                withoutOpBlock.classList.add('hidden');
-            }
-
-            recalculateEstimate();
-            document.getElementById('bookingModal').classList.remove('hidden');
-            document.body.style.overflow = 'hidden';
-        }
-
-        window.closeBookingModal = function () {
-            document.getElementById('bookingModal').classList.add('hidden');
-            document.body.style.overflow = '';
-        };
-
-        window.toggleLicenseUpload = function (checked) {
-            document.getElementById('licenseUploadField').classList.toggle('hidden', !checked);
-        };
-
-        window.recalculateEstimate = function () {
-            const startStr = document.getElementById('modalStartDate').value;
-            const endStr = document.getElementById('modalEndDate').value;
-            const shiftPrice = parseFloat(document.getElementById('modalPricePerShift').value) || 0;
-            const delivPrice = parseFloat(document.getElementById('modalDeliveryPrice').value) || 0;
-
-            if (!startStr || !endStr) return;
-
-            const start = new Date(startStr);
-            const end = new Date(endStr);
-            if (end < start) {
-                document.getElementById('calcShiftsCount').textContent = 'Ошибка дат';
-                return;
-            }
-
-            const shifts = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
-            const shiftsCost = shifts * shiftPrice;
-            const total = shiftsCost + delivPrice;
-            const vat = total * 20 / 120;
-
-            document.getElementById('calcShiftsCount').textContent = `${shifts} смен (${shifts * 8} ч)`;
-            document.getElementById('calcShiftsCost').textContent = `${shiftsCost.toFixed(2)} BYN`;
-            document.getElementById('calcDeliveryCost').textContent = `${delivPrice.toFixed(2)} BYN`;
-            document.getElementById('calcTotalCost').textContent = `${total.toFixed(2)} BYN`;
-            document.getElementById('calcVatAmount').textContent = `${vat.toFixed(2)} BYN`;
-        };
-
-        document.getElementById('bookingModal').addEventListener('click', (event) => {
-            if (event.target === event.currentTarget) closeBookingModal();
-        });
-
-        window.submitBooking = async function (event) {
-            event.preventDefault();
-            const submitBtn = document.getElementById('submitOrderBtn');
-            submitBtn.disabled = true;
-            submitBtn.textContent = 'Оформление...';
-
-            const equipId = parseInt(document.getElementById('modalEquipId').value, 10);
-            const startDate = document.getElementById('modalStartDate').value;
-            const endDate = document.getElementById('modalEndDate').value;
-            const deliveryTime = document.getElementById('modalDeliveryTime').value;
-            const siteAddress = document.getElementById('modalSiteAddress').value;
-            const contactName = document.getElementById('modalContactName').value;
-            const contactPhone = document.getElementById('modalContactPhone').value;
-            const withoutOp = document.getElementById('modalWithoutOp').checked;
-            const delivType = document.getElementById('modalDeliveryType').value;
-            const licenseFileInput = document.getElementById('modalLicenseFile');
-
-            const payload = {
-                site_address: siteAddress,
-                contact_name: contactName,
-                contact_phone: contactPhone,
-                delivery_datetime: `${startDate}T${deliveryTime}:00`,
-                customer_notes: withoutOp ? 'Заявка с арендой без машиниста (удостоверение прикреплено)' : 'Аренда с экипажем компании',
-                items: [{
-                    equipment_id: equipId,
-                    start_date: startDate,
-                    end_date: endDate,
-                    without_operator: withoutOp
-                }]
-            };
-
-            try {
-                const res = await apiFetch('/api/v1/orders', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                if (!res.ok) {
-                    const err = await res.json();
-                    throw new Error(apiErrorMessage(err, 'Ошибка создания заказа'));
-                }
-
-                const createdOrder = await res.json();
-                const orderId = createdOrder.id;
-                const itemId = createdOrder.items[0].id;
-
-                if (withoutOp && licenseFileInput.files && licenseFileInput.files[0]) {
-                    const formData = new FormData();
-                    formData.append('file', licenseFileInput.files[0]);
-                    await apiFetch(`/api/v1/orders/${orderId}/items/${itemId}/document`, {
-                        method: 'POST',
-                        body: formData
-                    });
-                }
-
-                showToast(`Заказ #${createdOrder.order_number} успешно отправлен диспетчеру!`, 'success');
-                closeBookingModal();
-                window.setTimeout(() => window.location.href = '/cabinet', 1000);
-            } catch (err) {
-                showToast(err.message, 'error');
-                submitBtn.disabled = false;
-                submitBtn.textContent = 'Подтвердить и отправить заявку';
-            }
-        };
     })();
 </script>
 {% endblock %}

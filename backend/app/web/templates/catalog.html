@@ -4,7 +4,7 @@
 {% block content %}
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
 
-    <!-- Хлебные крошки и заголовок раздела (Marketplace Breadcrumbs & Header) -->
+    <!-- Хлебные крошки и заголовок раздела (Breadcrumbs & Header) -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2 mb-4">
         <div>
             <div class="flex items-center space-x-1.5 text-[11px] text-slate-500 mb-1">
@@ -22,7 +22,7 @@
             </h1>
         </div>
 
-        <!-- Дополнительные метрики надежности маркетплейса -->
+        <!-- Дополнительные метрики надежности сервиса -->
         <div class="flex items-center space-x-2 text-[11px]">
             <div class="flex items-center gap-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-md font-semibold">
                 <span class="text-emerald-600">✓</span> Договор + ЭДО
@@ -36,7 +36,7 @@
         </div>
     </div>
 
-    <!-- Основной 2-колоночный рабочий каркас маркетплейса -->
+    <!-- Основной 2-колоночный рабочий каркас каталога -->
     <div class="flex flex-col lg:flex-row gap-5 items-start">
 
         <!-- 1. Левая колонка: Фасетные фильтры (FacetedFilterSidebar) -->
@@ -903,7 +903,7 @@
         const user = getCurrentUser();
         if (!user || !user.email) {
             showToast('Для оформления заявки на аренду войдите в аккаунт', 'warning');
-            setTimeout(() => window.location.href = '/login', 900);
+            setTimeout(() => window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname + window.location.search), 900);
             return;
         }
 

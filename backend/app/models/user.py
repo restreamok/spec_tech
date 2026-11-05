@@ -64,6 +64,11 @@ class User(Base):
         nullable=True,
         comment="Номер телефона (+375XXXXXXXXX)"
     )
+    phone_verified_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="Дата и время подтверждения номера телефона кодом из SMS"
+    )
     role: Mapped[UserRole] = mapped_column(
         Enum(UserRole, name="user_role", native_enum=True),
         default=UserRole.CUSTOMER,

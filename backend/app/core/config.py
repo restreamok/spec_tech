@@ -29,6 +29,18 @@ class Settings(BaseSettings):
     # Доверять ли заголовку X-Forwarded-For (включать только за доверенным reverse-proxy)
     RATE_LIMIT_TRUST_PROXY: bool = False
 
+    # Подтверждение номера телефона по SMS
+    SMS_PROVIDER: str = "console"          # console | smsby
+    SMS_DEBUG_RETURN_CODE: bool = False    # вернуть код в ответе (только для разработки)
+    SMS_CODE_TTL_SECONDS: int = 600        # срок жизни кода — 10 минут
+    SMS_RESEND_COOLDOWN_SECONDS: int = 60  # пауза между отправками
+    SMS_MAX_ATTEMPTS: int = 5              # попыток ввода одного кода
+    SMS_MAX_PER_PHONE_PER_DAY: int = 3     # кодов на номер за 24 часа
+    SMS_MAX_PER_IP_PER_HOUR: int = 10      # запросов кода с одного IP в час
+    SMS_BY_API_URL: str = "https://api.sms.by/api/v1/message/send"
+    SMS_BY_TOKEN: str = ""
+    SMS_BY_SENDER: str = ""
+
     # CORS (разрешенные источники для фронтенда)
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:3000",

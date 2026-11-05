@@ -11,7 +11,12 @@ class EquipmentBase(BaseModel):
     name: str = Field(..., min_length=2, max_length=255, description="Наименование модели")
     description: str = Field(..., min_length=5, description="Подробное описание и назначение")
     price_per_shift: float = Field(..., gt=0, description="Стоимость аренды за смену (8ч), BYN")
-    price_per_hour: float = Field(..., gt=0, description="Стоимость часа переработки, BYN")
+    price_per_hour: float = Field(..., gt=0, description="Стоимость почасовой аренды за 1 час, BYN")
+    overtime_hour_rate: Optional[float] = Field(
+        None,
+        gt=0,
+        description="Стоимость часа переработки сверх смены (8 часов), BYN"
+    )
     delivery_type: DeliveryType = Field(
         default=DeliveryType.SELF_PROPELLED,
         description="Тип доставки: SELF_PROPELLED (своим ходом) или LOWBOY_TRAILER (трал)"
@@ -48,6 +53,7 @@ class EquipmentUpdate(BaseModel):
     description: Optional[str] = Field(None, min_length=5)
     price_per_shift: Optional[float] = Field(None, gt=0)
     price_per_hour: Optional[float] = Field(None, gt=0)
+    overtime_hour_rate: Optional[float] = Field(None, gt=0)
     delivery_type: Optional[DeliveryType] = None
     delivery_price: Optional[float] = Field(None, ge=0)
     has_operator: Optional[bool] = None

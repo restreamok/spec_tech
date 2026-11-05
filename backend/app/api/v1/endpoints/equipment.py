@@ -3,7 +3,7 @@ import os
 import shutil
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -161,6 +161,11 @@ async def get_equipment(
     Получить полную карточку спецтехники со спецификацией, категорией и галереей фотографий.
     Доступен всем пользователям без авторизации.
     """
+    if equipment_id > 2_147_483_647 or equipment_id < 1:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Единица техники с id={equipment_id} не найдена в каталоге"
+        )
     query = (
         select(Equipment)
         .options(selectinload(Equipment.category))
@@ -203,6 +208,7 @@ async def create_equipment(
         description=equipment_in.description,
         price_per_shift=equipment_in.price_per_shift,
         price_per_hour=equipment_in.price_per_hour,
+        overtime_hour_rate=equipment_in.overtime_hour_rate,
         delivery_type=equipment_in.delivery_type,
         delivery_price=equipment_in.delivery_price,
         has_operator=equipment_in.has_operator,
@@ -229,8 +235,8 @@ async def create_equipment(
 
 @router.put("/{equipment_id}", response_model=EquipmentResponse, summary="Обновить параметры единицы техники")
 async def update_equipment(
-    equipment_id: int,
-    equipment_in: EquipmentUpdate,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID единицы техники"),
+    equipment_in: EquipmentUpdate = ...,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff)
 ):
@@ -276,7 +282,7 @@ async def update_equipment(
 
 @router.delete("/{equipment_id}", response_model=EquipmentResponse, summary="Архивировать спецтехнику (Soft Delete)")
 async def delete_equipment(
-    equipment_id: int,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID единицы техники"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff)
 ):
@@ -308,7 +314,7 @@ async def delete_equipment(
 
 @router.post("/{equipment_id}/images", response_model=EquipmentResponse, summary="Загрузить фотографию спецтехники")
 async def upload_equipment_image(
-    equipment_id: int,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID единицы техники"),
     file: UploadFile = File(..., description="Файл изображения (.jpg, .png, .webp)"),
     is_main: bool = Form(False, description="Сделать загружаемое фото главным"),
     db: AsyncSession = Depends(get_db),

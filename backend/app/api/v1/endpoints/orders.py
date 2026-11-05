@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 import math
 import mimetypes
 import os
@@ -18,8 +18,20 @@ from app.core.db import use_row_lock
 from app.core.files import safe_upload_filename
 from app.models.equipment import Equipment, EquipmentStatus
 from app.models.invoice import Invoice, InvoiceStatus
-from app.models.order import DocumentStatus, Order, OrderItem, OrderStatus
-from app.models.user import User, UserRole
+from app.models.order import DocumentStatus, Order, OrderItem, OrderStatus, RentalMode
+from app.models.user import CustomerType, User, UserRole
+from app.services.booking import (
+    BookingSlot,
+    find_overlapping_equipment_id,
+    slot_from_item,
+    slots_conflict,
+)
+from app.services.pricing import (
+    RentalTermsError,
+    calculate_item_pricing,
+    hourly_end_time,
+    validate_hourly_terms,
+)
 from app.schemas.order import (
     CostCalculationRequest,
     CostCalculationResponse,
@@ -37,13 +49,30 @@ from app.services.document_generator import (
     generate_contract_pdf,
     generate_handover_act_pdf,
     generate_invoice_pdf,
+    generate_offer_pdf,
+    generate_receipt_pdf,
 )
 
 router = APIRouter()
 
 PAGE_SIZE = 10
 ALLOWED_DOC_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
-MAX_DOC_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_DOC_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def has_valid_document_signature(contents: bytes, ext: str) -> bool:
+    """Проверяет реальную сигнатуру (magic bytes) загружаемого документа."""
+    if not contents:
+        return False
+    if ext == ".pdf":
+        return contents.startswith(b"%PDF-")
+    if ext == ".png":
+        return contents.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in {".jpg", ".jpeg"}:
+        return contents.startswith(b"\xff\xd8\xff")
+    if ext == ".webp":
+        return len(contents) >= 12 and contents[:4] == b"RIFF" and contents[8:12] == b"WEBP"
+    return False
 
 BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))
 DOCUMENTS_DIR = os.path.join(BACKEND_DIR, "static", "uploads", "documents")
@@ -139,24 +168,6 @@ async def lock_equipment_rows(
     await db.execute(stmt)
 
 
-def find_self_overlap(items) -> int | None:
-    """Ищет пересечение дат между позициями одного заказа на одну машину.
-
-    Возвращает equipment_id при конфликте или None. Работает и со схемами
-    OrderItemCreate, и с ORM-моделями OrderItem.
-    """
-    grouped: dict[int, list] = {}
-    for item in items:
-        grouped.setdefault(item.equipment_id, []).append(item)
-
-    for equipment_id, group in grouped.items():
-        ordered = sorted(group, key=lambda item: item.start_date)
-        for previous, current in zip(ordered, ordered[1:]):
-            if current.start_date <= previous.end_date:
-                return equipment_id
-    return None
-
-
 def get_delivery_datetime_utc(order: Order) -> datetime | None:
     """Возвращает дату/время подачи в UTC.
 
@@ -179,32 +190,51 @@ def generate_order_number() -> str:
     return f"ORD-{today_str}-{unique_suffix}"
 
 
-async def check_dates_overlap(
+async def find_booking_conflict(
     db: AsyncSession,
     equipment_id: int,
-    start_date: date,
-    end_date: date,
-    exclude_order_id: Optional[int] = None
+    slot: BookingSlot,
+    exclude_order_id: Optional[int] = None,
 ) -> Optional[int]:
-    """
-    Проверяет, не занята ли данная техника в одобренных или активных заказах
-    на пересекающиеся даты. Возвращает order_id конфликтующего заказа или None.
+    """Ищет активное бронирование, пересекающееся со слотом.
+
+    Сначала выбираются позиции с пересечением дат, затем точное правило
+    (смена/час) применяется в Python через `slots_conflict`.
     """
     query = (
-        select(OrderItem.order_id)
+        select(OrderItem)
         .join(Order, OrderItem.order_id == Order.id)
         .where(
             OrderItem.equipment_id == equipment_id,
             Order.status.in_(BLOCKING_STATUSES),
-            OrderItem.start_date <= end_date,
-            OrderItem.end_date >= start_date
+            OrderItem.start_date <= slot.end_date,
+            OrderItem.end_date >= slot.start_date,
         )
     )
     if exclude_order_id:
         query = query.where(Order.id != exclude_order_id)
 
-    res = await db.execute(query.limit(1))
-    return res.scalar_one_or_none()
+    res = await db.execute(query)
+    for existing in res.scalars().all():
+        if slots_conflict(slot, slot_from_item(existing)):
+            return existing.order_id
+    return None
+
+
+async def check_dates_overlap(
+    db: AsyncSession,
+    equipment_id: int,
+    start_date: date,
+    end_date: date,
+    exclude_order_id: Optional[int] = None,
+) -> Optional[int]:
+    """Совместимость: проверка сменного бронирования по диапазону дат."""
+    slot = BookingSlot(
+        rental_mode=RentalMode.SHIFT,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    return await find_booking_conflict(db, equipment_id, slot, exclude_order_id)
 
 
 @router.post("/calculate-cost", response_model=CostCalculationResponse, summary="Предварительный расчёт стоимости аренды (калькулятор)")
@@ -219,6 +249,7 @@ async def calculate_cost(
     """
     items_calc: List[CostItemCalculation] = []
     total_shifts_cost = 0.0
+    total_hourly_cost = 0.0
     total_delivery_cost = 0.0
     has_docs_needed = False
 
@@ -251,10 +282,22 @@ async def calculate_cost(
                 detail=f"Модель '{equipment.name}' сдается строго с оператором компании"
             )
 
-        shifts_count = (item.end_date - item.start_date).days + 1
-        shifts_cost = round(float(equipment.price_per_shift) * shifts_count, 2)
-        delivery_cost = round(float(equipment.delivery_price), 2)
-        item_total = round(shifts_cost + delivery_cost, 2)
+        try:
+            pricing = calculate_item_pricing(
+                rental_mode=item.rental_mode,
+                price_per_shift=float(equipment.price_per_shift),
+                price_per_hour=float(equipment.price_per_hour),
+                delivery_price=float(equipment.delivery_price),
+                start_date=item.start_date,
+                end_date=item.end_date or item.start_date,
+                start_time=item.start_time,
+                hours_count=item.hours_count,
+            )
+        except RentalTermsError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"'{equipment.name}': {exc}",
+            ) from exc
 
         requires_doc = bool(item.without_operator and equipment.allow_without_operator)
         if requires_doc:
@@ -264,14 +307,22 @@ async def calculate_cost(
             CostItemCalculation(
                 equipment_id=equipment.id,
                 equipment_name=equipment.name,
-                start_date=item.start_date,
-                end_date=item.end_date,
-                shifts_count=shifts_count,
-                price_per_shift=float(equipment.price_per_shift),
-                shifts_cost=shifts_cost,
+                rental_mode=pricing.rental_mode,
+                start_date=pricing.start_date,
+                end_date=pricing.end_date,
+                start_time=pricing.start_time,
+                hours_count=pricing.hours_count,
+                shifts_count=pricing.shifts_count,
+                price_per_shift=pricing.price_per_shift,
+                shifts_cost=pricing.shifts_cost,
+                price_per_hour=pricing.price_per_hour,
+                hours_cost=pricing.hours_cost,
+                work_cost=pricing.work_cost,
                 delivery_type=equipment.delivery_type,
-                delivery_price=delivery_cost,
-                item_total=item_total,
+                delivery_price=pricing.delivery_price,
+                item_total=pricing.item_total,
+                shift_cost_for_day=pricing.shift_cost_for_day,
+                savings_vs_shift=pricing.savings_vs_shift,
                 allow_without_operator=equipment.allow_without_operator,
                 without_operator=item.without_operator,
                 operator_required_doc=equipment.operator_required_doc,
@@ -279,14 +330,16 @@ async def calculate_cost(
             )
         )
 
-        total_shifts_cost += shifts_cost
-        total_delivery_cost += delivery_cost
+        total_shifts_cost += pricing.shifts_cost
+        total_hourly_cost += pricing.hours_cost
+        total_delivery_cost += pricing.delivery_price
 
-    total_cost = round(total_shifts_cost + total_delivery_cost, 2)
+    total_cost = round(total_shifts_cost + total_hourly_cost + total_delivery_cost, 2)
 
     return CostCalculationResponse(
         items=items_calc,
         total_shifts_cost=round(total_shifts_cost, 2),
+        total_hourly_cost=round(total_hourly_cost, 2),
         total_delivery_cost=round(total_delivery_cost, 2),
         total_cost=total_cost,
         requires_documents=has_docs_needed
@@ -297,17 +350,47 @@ async def calculate_cost(
 async def check_availability(
     equipment_id: int = Query(..., ge=1, description="ID единицы техники"),
     start_date: date = Query(..., description="Дата начала аренды (ГГГГ-ММ-ДД)"),
-    end_date: date = Query(..., description="Дата окончания аренды (ГГГГ-ММ-ДД)"),
+    end_date: Optional[date] = Query(None, description="Дата окончания аренды (ГГГГ-ММ-ДД)"),
+    rental_mode: RentalMode = Query(RentalMode.SHIFT, description="Режим аренды: SHIFT или HOURLY"),
+    start_time: Optional[time] = Query(None, description="Время начала работ (для HOURLY)"),
+    hours_count: Optional[int] = Query(None, ge=2, le=12, description="Количество часов (для HOURLY)"),
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Проверяет, свободна ли спецтехника на указанный интервал дат.
-    Возвращает статус доступности и ID конфликтующего заказа (при наличии).
+    Проверяет, свободна ли спецтехника на указанный интервал.
+    Для смены проверяется пересечение дат, для почасовой аренды — пересечение времени.
     """
-    if end_date < start_date:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Дата окончания аренды не может предшествовать дате начала"
+    if end_date is None:
+        end_date = start_date
+
+    if rental_mode == RentalMode.HOURLY:
+        try:
+            validate_hourly_terms(start_date, start_date, start_time, hours_count)
+        except RentalTermsError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+        end_time = hourly_end_time(start_time, hours_count)  # type: ignore[arg-type]
+        slot = BookingSlot(
+            rental_mode=RentalMode.HOURLY,
+            start_date=start_date,
+            end_date=start_date,
+            start_time=start_time,
+            hours_count=hours_count,
+        )
+        end_date = start_date
+    else:
+        if end_date < start_date:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Дата окончания аренды не может предшествовать дате начала"
+            )
+        end_time = None
+        slot = BookingSlot(
+            rental_mode=RentalMode.SHIFT,
+            start_date=start_date,
+            end_date=end_date,
         )
 
     eq_res = await db.execute(select(Equipment).where(Equipment.id == equipment_id))
@@ -318,25 +401,35 @@ async def check_availability(
             detail=f"Единица техники с id={equipment_id} не найдена в каталоге"
         )
 
-    if eq.status == EquipmentStatus.MAINTENANCE:
-        return {
-            "available": False,
-            "equipment_id": equipment_id,
-            "start_date": start_date,
-            "end_date": end_date,
-            "conflict_order_id": None,
-            "reason": "Техника находится на техническом обслуживании (ТО)"
-        }
-
-    conflict = await check_dates_overlap(db, equipment_id, start_date, end_date)
-    return {
-        "available": conflict is None,
+    base_response = {
         "equipment_id": equipment_id,
+        "rental_mode": slot.rental_mode,
         "start_date": start_date,
         "end_date": end_date,
-        "conflict_order_id": conflict,
-        "reason": f"Конфликт бронирования с заказом #{conflict}" if conflict else None
+        "start_time": slot.start_time,
+        "end_time": end_time,
+        "hours_count": slot.hours_count,
     }
+
+    if eq.status == EquipmentStatus.MAINTENANCE:
+        base_response.update(
+            {
+                "available": False,
+                "conflict_order_id": None,
+                "reason": "Техника находится на техническом обслуживании (ТО)",
+            }
+        )
+        return base_response
+
+    conflict = await find_booking_conflict(db, equipment_id, slot)
+    base_response.update(
+        {
+            "available": conflict is None,
+            "conflict_order_id": conflict,
+            "reason": f"Конфликт бронирования с заказом #{conflict}" if conflict else None,
+        }
+    )
+    return base_response
 
 
 @router.post("", response_model=OrderResponse, status_code=status.HTTP_201_CREATED, summary="Оформить новую заявку на аренду (создать заказ)")
@@ -350,14 +443,24 @@ async def create_order(
     Проверяет доступность каждой машины, условия работы оператора, фиксирует тарифы
     и сохраняет заказ с уникальным номером.
     """
+    if current_user.phone_verified_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "PHONE_NOT_VERIFIED",
+                "message": "Подтвердите номер телефона, чтобы оформить заказ",
+            },
+        )
+
     order_items: List[OrderItem] = []
     total_shifts_cost = 0.0
+    total_hourly_cost = 0.0
     total_delivery_cost = 0.0
     requires_docs_review = False
 
-    # M-1: одна и та же машина не может занимать пересекающиеся даты
+    # M-1: одна и та же машина не может занимать пересекающиеся слоты
     # в нескольких позициях одного заказа.
-    self_overlap_id = find_self_overlap(order_in.items)
+    self_overlap_id = find_overlapping_equipment_id(order_in.items)
     if self_overlap_id is not None:
         raise booking_conflict(
             "В одном заказе одна и та же техника указана на пересекающиеся даты",
@@ -403,21 +506,39 @@ async def create_order(
                 detail=f"Техника '{equipment.name}' сдается строго с нашим штатным машинистом"
             )
 
-        # Проверка пересечения дат (коллизии бронирования) — после блокировки строк
-        conflict_id = await check_dates_overlap(db, equipment.id, item_in.start_date, item_in.end_date)
+        # Проверка пересечения бронирований — после блокировки строк
+        slot = slot_from_item(item_in)
+        conflict_id = await find_booking_conflict(db, equipment.id, slot)
         if conflict_id:
+            if item_in.rental_mode == RentalMode.HOURLY:
+                window = (
+                    f"{item_in.start_date} с {item_in.start_time.strftime('%H:%M')} "
+                    f"на {item_in.hours_count} ч"
+                )
+            else:
+                window = f"с {item_in.start_date} по {item_in.end_date}"
             raise booking_conflict(
-                f"Техника '{equipment.name}' уже забронирована на выбранные даты "
-                f"(с {item_in.start_date} по {item_in.end_date})",
+                f"Техника '{equipment.name}' уже забронирована на выбранное время ({window})",
                 equipment_id=equipment.id,
                 conflict_order_id=conflict_id,
             )
 
-        shifts_count = (item_in.end_date - item_in.start_date).days + 1
-        price_per_shift = float(equipment.price_per_shift)
-        delivery_price = float(equipment.delivery_price)
-        shifts_cost = round(price_per_shift * shifts_count, 2)
-        total_item_price = round(shifts_cost + delivery_price, 2)
+        try:
+            pricing = calculate_item_pricing(
+                rental_mode=item_in.rental_mode,
+                price_per_shift=float(equipment.price_per_shift),
+                price_per_hour=float(equipment.price_per_hour),
+                delivery_price=float(equipment.delivery_price),
+                start_date=item_in.start_date,
+                end_date=item_in.end_date or item_in.start_date,
+                start_time=item_in.start_time,
+                hours_count=item_in.hours_count,
+            )
+        except RentalTermsError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"'{equipment.name}': {exc}",
+            ) from exc
 
         doc_status = (
             DocumentStatus.PENDING_REVIEW if item_in.without_operator else DocumentStatus.NOT_REQUIRED
@@ -427,23 +548,33 @@ async def create_order(
 
         order_item = OrderItem(
             equipment_id=equipment.id,
-            start_date=item_in.start_date,
-            end_date=item_in.end_date,
-            shifts_count=shifts_count,
+            start_date=pricing.start_date,
+            end_date=pricing.end_date,
+            shifts_count=pricing.shifts_count,
+            rental_mode=pricing.rental_mode,
+            start_time=pricing.start_time,
+            hours_count=pricing.hours_count,
             without_operator=item_in.without_operator,
             operator_document_url=None,
             operator_document_status=doc_status,
-            price_per_shift_snapshot=price_per_shift,
-            delivery_price_snapshot=delivery_price,
+            price_per_shift_snapshot=pricing.price_per_shift,
+            price_per_hour_snapshot=(
+                pricing.price_per_hour
+                if pricing.rental_mode == RentalMode.HOURLY
+                else None
+            ),
+            hours_cost=pricing.hours_cost,
+            delivery_price_snapshot=pricing.delivery_price,
             delivery_type_snapshot=equipment.delivery_type,
-            total_item_price=total_item_price
+            total_item_price=pricing.item_total
         )
         order_items.append(order_item)
 
-        total_shifts_cost += shifts_cost
-        total_delivery_cost += delivery_price
+        total_shifts_cost += pricing.shifts_cost
+        total_hourly_cost += pricing.hours_cost
+        total_delivery_cost += pricing.delivery_price
 
-    total_cost = round(total_shifts_cost + total_delivery_cost, 2)
+    total_cost = round(total_shifts_cost + total_hourly_cost + total_delivery_cost, 2)
 
     # Если требуется проверка документов, устанавливаем начальный статус UNDER_REVIEW, иначе PENDING
     initial_status = OrderStatus.UNDER_REVIEW if requires_docs_review else OrderStatus.PENDING
@@ -458,8 +589,10 @@ async def create_order(
         delivery_datetime=order_in.delivery_datetime,
         customer_notes=order_in.customer_notes,
         total_shifts_cost=round(total_shifts_cost, 2),
+        total_hourly_cost=round(total_hourly_cost, 2),
         total_delivery_cost=round(total_delivery_cost, 2),
         total_cost=total_cost,
+        customer_type_snapshot=current_user.customer_type,
         items=order_items
     )
 
@@ -493,7 +626,8 @@ async def create_order(
 async def list_orders(
     status: Optional[OrderStatus] = Query(None, description="Фильтр по статусу заявки"),
     search: Optional[str] = Query(None, description="Поиск по номеру заказа, адресу или контактному лицу"),
-    page: int = Query(1, ge=1, description="Номер страницы (по 10 на страницу)"),
+    page: int = Query(1, ge=1, description="Номер страницы"),
+    page_size: int = Query(50, ge=1, le=100, description="Количество элементов на странице (по умолчанию 50, максимум 100)"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
@@ -538,18 +672,18 @@ async def list_orders(
     if conditions:
         query = query.where(*conditions)
 
-    offset = (page - 1) * PAGE_SIZE
-    query = query.offset(offset).limit(PAGE_SIZE)
+    offset = (page - 1) * page_size
+    query = query.offset(offset).limit(page_size)
 
     result = await db.execute(query)
     items = result.scalars().all()
-    pages = max(1, math.ceil(total / PAGE_SIZE))
+    pages = max(1, math.ceil(total / page_size))
 
     return OrderListResponse(
         items=items,
         total=total,
         page=page,
-        page_size=PAGE_SIZE,
+        page_size=page_size,
         pages=pages
     )
 
@@ -640,6 +774,13 @@ async def upload_item_document(
             detail="Для данной позиции оператор предоставляется компанией, загрузка удостоверения не требуется"
         )
 
+    # Защита жизненного цикла: замена прав запрещена после подтверждения заказа
+    if order.status not in (OrderStatus.PENDING, OrderStatus.UNDER_REVIEW):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Загрузка удостоверения невозможна для заказа в статусе {order.status.value}. Изменение документов разрешено только до подтверждения заявки."
+        )
+
     # Проверка расширения
     filename = file.filename or "license.pdf"
     ext = os.path.splitext(filename)[1].lower()
@@ -649,11 +790,25 @@ async def upload_item_document(
             detail=f"Недопустимый формат файла '{ext}'. Разрешены: {', '.join(sorted(ALLOWED_DOC_EXTENSIONS))}"
         )
 
-    contents = await file.read()
-    if len(contents) > MAX_DOC_SIZE_BYTES:
+    # Читаем потоком и обрываем загрузку сразу после превышения лимита,
+    # не держа в памяти файл произвольного размера.
+    contents = bytearray()
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        contents.extend(chunk)
+        if len(contents) > MAX_DOC_SIZE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Размер файла превышает {MAX_DOC_SIZE_BYTES // (1024*1024)} МБ"
+            )
+    contents = bytes(contents)
+
+    if not has_valid_document_signature(contents, ext):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Размер файла превышает {MAX_DOC_SIZE_BYTES // (1024*1024)} МБ"
+            detail="Содержимое файла не соответствует заявленному формату документа (неверная сигнатура/MIME-тип)"
         )
 
     # Сохранение документа (имя файла очищается от пути — защита от traversal)
@@ -710,6 +865,16 @@ async def verify_item_document(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Заказ с id={order_id} не найден"
+        )
+
+    # Защита жизненного цикла: после согласования документ заморожен.
+    if order.status not in (OrderStatus.PENDING, OrderStatus.UNDER_REVIEW):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Проверка удостоверения недоступна для заказа в статусе {order.status.value}. "
+                "Изменение документов разрешено только до подтверждения заявки."
+            )
         )
 
     item = next((it for it in order.items if it.id == item_id), None)
@@ -822,12 +987,12 @@ async def update_order_status(
 
     # Проверки при одобрении заказа
     if status_in.status == OrderStatus.APPROVED:
-        # 0. M-1: позиции одного заказа не должны занимать пересекающиеся даты
-        self_overlap_id = find_self_overlap(order.items)
+        # 0. M-1: позиции одного заказа не должны занимать пересекающиеся слоты
+        self_overlap_id = find_overlapping_equipment_id(order.items)
         if self_overlap_id is not None:
             raise booking_conflict(
                 "Невозможно одобрить заказ: одна и та же техника указана "
-                "в нескольких позициях на пересекающиеся даты",
+                "в нескольких позициях на пересекающиеся даты или время",
                 equipment_id=self_overlap_id,
                 conflict_order_id=order.id,
             )
@@ -847,7 +1012,7 @@ async def update_order_status(
         # 2. P0-5: блокируем строки техники и повторно проверяем пересечения дат
         await lock_equipment_rows(db, [item.equipment_id for item in order.items])
         for item in order.items:
-            conflict = await check_dates_overlap(db, item.equipment_id, item.start_date, item.end_date, exclude_order_id=order.id)
+            conflict = await find_booking_conflict(db, item.equipment_id, slot_from_item(item), exclude_order_id=order.id)
             if conflict:
                 raise booking_conflict(
                     f"Конфликт бронирования: машина '{item.equipment.name}' уже занята заказом #{conflict}",
@@ -1018,6 +1183,13 @@ async def update_order_document_data(
             detail=f"Заказ с id={order_id} не найден"
         )
 
+    # Защита жизненного цикла: запрет генерации документов для отмененных/отклоненных заявок
+    if order.status in (OrderStatus.CANCELLED, OrderStatus.REJECTED):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Невозможно сгенерировать документы для заказа в статусе {order.status.value}"
+        )
+
     update_data = doc_in.model_dump(exclude_unset=True)
     for field, val in update_data.items():
         setattr(order, field, val)
@@ -1061,6 +1233,13 @@ async def generate_order_documents(
             detail=f"Заказ с id={order_id} не найден"
         )
 
+    # Защита жизненного цикла: запрет генерации документов для отмененных/отклоненных заявок
+    if order.status in (OrderStatus.CANCELLED, OrderStatus.REJECTED):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Невозможно сгенерировать документы для заказа в статусе {order.status.value}"
+        )
+
     docs_dir = get_generated_docs_dir()
 
     # 1. Заполняем номер и дату договора, если не заданы
@@ -1102,7 +1281,17 @@ async def generate_order_documents(
     no_vat_amt = round(total_amount - vat_amt, 2)
 
     if not invoice:
-        inv_num = f"INV-{order.order_number}"
+        # Избегаем коллизии уникального invoice_number при перевыпуске счёта после отмены (Defect 2)
+        all_inv_res = await db.execute(select(Invoice.invoice_number).where(Invoice.order_id == order.id))
+        existing_numbers = set(all_inv_res.scalars().all())
+
+        base_num = f"INV-{order.order_number}"
+        inv_num = base_num
+        counter = 2
+        while inv_num in existing_numbers:
+            inv_num = f"{base_num}-{counter}"
+            counter += 1
+
         invoice = Invoice(
             order_id=order.id,
             invoice_number=inv_num,
@@ -1114,12 +1303,13 @@ async def generate_order_documents(
         db.add(invoice)
         await db.flush()
     else:
-        invoice.amount = total_amount
-        invoice.vat_amount = vat_amt
-        invoice.amount_without_vat = no_vat_amt
+        if invoice.status != InvoiceStatus.PAID:
+            invoice.amount = total_amount
+            invoice.vat_amount = vat_amt
+            invoice.amount_without_vat = no_vat_amt
 
     # 5. Генерация PDF счёта
-    invoice_filename = f"invoice_{order.order_number}.pdf"
+    invoice_filename = f"invoice_{invoice.invoice_number}.pdf"
     invoice_path = os.path.join(docs_dir, invoice_filename)
     await run_in_threadpool(generate_invoice_pdf, order, invoice, invoice_path)
     invoice.pdf_url = f"/static/uploads/generated_docs/{invoice_filename}"
@@ -1164,6 +1354,13 @@ async def update_item_inspection(
             detail=f"Заказ с id={order_id} не найден"
         )
 
+    # Защита жизненного цикла: после завершения/отмены акт не переписываем.
+    if order.status in (OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.COMPLETED):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Невозможно изменить показания акта для заказа в статусе {order.status.value}"
+        )
+
     item = next((it for it in order.items if it.id == item_id), None)
     if not item:
         raise HTTPException(
@@ -1199,11 +1396,12 @@ async def download_order_document(
 ):
     """
     Скачивание сгенерированного документа:
-    - doc_type: contract (Договор), act_handover (Акт приёма-передачи), invoice (Счёт-фактура), return_act, service_act.
+    - doc_type: contract (Договор), act_handover (Акт приёма-передачи), invoice (Счёт-фактура), return_act, service_act,
+      offer (Оферта для физлица), receipt (Чек о предоплате для физлица).
     Доступно только авторизованному владельцу заказа (клиенту) либо сотрудникам (ADMIN, MANAGER).
     JWT передаётся исключительно в заголовке Authorization: Bearer (query-параметр token удалён, P0-2).
     """
-    valid_doc_types = {"contract", "act_handover", "invoice", "return_act", "service_act"}
+    valid_doc_types = {"contract", "act_handover", "invoice", "return_act", "service_act", "offer", "receipt"}
     if doc_type not in valid_doc_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -1214,6 +1412,7 @@ async def download_order_document(
         select(Order)
         .options(
             selectinload(Order.items).joinedload(OrderItem.equipment),
+            selectinload(Order.invoices),
             selectinload(Order.user)
         )
         .where(Order.id == order_id)
@@ -1230,6 +1429,25 @@ async def download_order_document(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="У вас нет прав для скачивания документов по данному заказу"
+        )
+
+    # Оферта и чек — только для заказов физических лиц (без УНП и закрывающих документов).
+    if doc_type in ("offer", "receipt"):
+        if order.customer_type_snapshot != CustomerType.INDIVIDUAL:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Оферта и чек доступны только для заказов физического лица"
+            )
+
+        docs_dir = get_generated_docs_dir()
+        filename = f"{doc_type}_{order.order_number}.pdf"
+        file_path = os.path.join(docs_dir, filename)
+        generator = generate_offer_pdf if doc_type == "offer" else generate_receipt_pdf
+        await run_in_threadpool(generator, order, file_path)
+        return FileResponse(
+            path=file_path,
+            media_type="application/pdf",
+            filename=filename
         )
 
     rel_url = None

@@ -83,7 +83,12 @@ class Equipment(Base):
     price_per_hour: Mapped[float] = mapped_column(
         Numeric(10, 2),
         nullable=False,
-        comment="Стоимость дополнительного часа переработки, BYN"
+        comment="Стоимость почасовой аренды за 1 час работы, BYN"
+    )
+    overtime_hour_rate: Mapped[Optional[float]] = mapped_column(
+        Numeric(10, 2),
+        nullable=True,
+        comment="Стоимость часа переработки сверх смены (8 часов), BYN"
     )
 
     # Параметры логистики и доставки

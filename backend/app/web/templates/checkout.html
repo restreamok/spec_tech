@@ -14,31 +14,16 @@
                 <span>Оформление</span>
             </nav>
             <h1>Оформление заявки</h1>
-            <p>Проверьте состав, укажите сроки и объект. Диспетчер подтвердит занятость и подготовит документы.</p>
+            <p>Выберите режим по каждой машине: смена 8 часов или почасово. Диспетчер подтвердит занятость и подготовит документы.</p>
         </div>
-        <span class="page-aside">Без предоплаты</span>
+        <span class="page-aside" id="checkoutPaymentAside">Без предоплаты</span>
     </div>
 
     <div class="checkout-layout" id="checkoutLayout">
         <form class="form-card" id="checkoutForm" data-today="{{ today }}" novalidate>
             <section class="form-section">
-                <h2>Сроки аренды</h2>
-                <p>Один период для всех позиций. Если нужны разные даты — оформите отдельные заявки.</p>
-                <div class="form-grid">
-                    <div class="field">
-                        <label for="checkoutStartDate">Дата начала <span class="req">*</span></label>
-                        <input type="date" id="checkoutStartDate" required>
-                    </div>
-                    <div class="field">
-                        <label for="checkoutEndDate">Дата окончания <span class="req">*</span></label>
-                        <input type="date" id="checkoutEndDate" required>
-                    </div>
-                </div>
-            </section>
-
-            <section class="form-section">
                 <h2>Подача на объект</h2>
-                <p>Время подачи не может быть позже начала аренды. Подача — по Минску и Минской области.</p>
+                <p>Подача — по Минску и Минской области. Время в пути не входит в оплачиваемые часы работы.</p>
                 <div class="form-grid">
                     <div class="field">
                         <label for="checkoutDeliveryDate">Дата подачи <span class="req">*</span></label>
@@ -76,7 +61,7 @@
 
             <section class="form-section">
                 <h2>Позиции заявки</h2>
-                <p id="checkoutItemsNote">Проверьте состав и условия по каждой машине.</p>
+                <p id="checkoutItemsNote">Для каждой машины выберите режим и время. Почасовка — от 2 до 12 часов в пределах одного дня, с 08:00 до 20:00.</p>
                 <div class="checkout-items" id="checkoutItems"></div>
             </section>
         </form>
@@ -84,14 +69,17 @@
         <aside class="summary-card" aria-labelledby="checkoutSummaryTitle">
             <h2 id="checkoutSummaryTitle">Расчёт</h2>
             <div class="summary-row"><span>Позиций</span><span id="summaryCount">0</span></div>
-            <div class="summary-row"><span id="calcShiftsCount">—</span><span></span></div>
-            <div class="summary-row"><span>Стоимость смен</span><span id="calcShiftsCost">0 BYN</span></div>
+            <div class="summary-row"><span id="calcScheduleLabel">Работа</span><span id="calcScheduleValue">—</span></div>
+            <div class="summary-row"><span>Стоимость работы</span><span id="calcWorkCost">0 BYN</span></div>
             <div class="summary-row"><span>Доставка</span><span id="calcDeliveryCost">0 BYN</span></div>
             <div class="summary-row is-muted"><span>В том числе НДС 20%</span><span id="calcVatAmount">0 BYN</span></div>
             <div class="summary-total"><span>Итого</span><strong id="calcTotalCost">0 BYN</strong></div>
             <button type="submit" form="checkoutForm" class="btn btn-yellow" id="checkoutSubmit">Подтвердить заказ</button>
-            <p class="summary-note">Заявка уходит диспетчеру. Оплата — после подтверждения и выставления счёта.</p>
+            <p class="summary-note" id="checkoutPaymentNote">Заявка уходит диспетчеру. Оплата — после подтверждения и выставления счёта.</p>
             <p class="summary-note" id="checkoutAuthNote"></p>
+            <p class="summary-note" id="checkoutPhoneNote" hidden>
+                Подтвердите телефон, чтобы отправить заявку. <a href="/verify-phone" style="text-decoration:underline;">Подтвердить номер</a>
+            </p>
         </aside>
     </div>
 
@@ -110,11 +98,11 @@
         const empty = document.getElementById('checkoutEmpty');
         const form = document.getElementById('checkoutForm');
         const list = document.getElementById('checkoutItems');
-        const startInput = document.getElementById('checkoutStartDate');
-        const endInput = document.getElementById('checkoutEndDate');
         const deliveryDateInput = document.getElementById('checkoutDeliveryDate');
         const submitButton = document.getElementById('checkoutSubmit');
         const authNote = document.getElementById('checkoutAuthNote');
+
+        const schedules = new Map();
 
         function money(value) {
             return Number(value || 0).toLocaleString('ru-RU', {
@@ -146,11 +134,8 @@
             tomorrow.setDate(tomorrow.getDate() + 1);
             const dayAfter = new Date(tomorrow);
             dayAfter.setDate(dayAfter.getDate() + 2);
-            startInput.value = isoDate(tomorrow);
-            endInput.value = isoDate(dayAfter);
+
             deliveryDateInput.value = isoDate(tomorrow);
-            startInput.min = isoDate(today);
-            endInput.min = isoDate(tomorrow);
             deliveryDateInput.min = isoDate(today);
 
             const user = getCurrentUser();
@@ -159,17 +144,81 @@
                 document.getElementById('checkoutContactPhone').value = user.phone || '';
             }
 
+            if (user && user.customer_type === 'LEGAL_ENTITY') {
+                document.getElementById('checkoutPaymentAside').textContent = 'Оплата по счёту';
+                document.getElementById('checkoutPaymentNote').textContent =
+                    'Заявка уходит диспетчеру. Счёт и закрывающие документы — после подтверждения заказа.';
+            } else {
+                document.getElementById('checkoutPaymentAside').textContent = 'Предоплата 100%';
+                document.getElementById('checkoutPaymentNote').textContent =
+                    'Для физлица — оферта и предоплата 100% после подтверждения заказа. Чек появится в кабинете.';
+            }
+
             if (!getAuthToken()) {
                 authNote.innerHTML = 'Чтобы отправить заявку, <a href="/login?next=/checkout" style="text-decoration:underline;">войдите в аккаунт</a>.';
+            } else if (!user.phone_verified_at) {
+                document.getElementById('checkoutPhoneNote').hidden = false;
             }
         }
 
-        function shiftsCount() {
-            if (!startInput.value || !endInput.value) return 0;
-            const start = new Date(startInput.value);
-            const end = new Date(endInput.value);
-            if (end < start) return 0;
-            return Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
+        function defaultSchedule() {
+            const today = startOfToday();
+            const tomorrow = new Date(today);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            const dayAfter = new Date(tomorrow);
+            dayAfter.setDate(dayAfter.getDate() + 2);
+            return {
+                mode: 'SHIFT',
+                start_date: isoDate(tomorrow),
+                end_date: isoDate(dayAfter),
+                start_time: '10:00',
+                hours_count: 4
+            };
+        }
+
+        function minutesOf(timeValue) {
+            const parts = String(timeValue || '10:00').split(':');
+            return Number(parts[0]) * 60 + Number(parts[1]);
+        }
+
+        function hoursLimit(startTime) {
+            return Math.max(2, Math.floor((20 * 60 - minutesOf(startTime)) / 60));
+        }
+
+        function clampHours(startTime, hours) {
+            const limit = hoursLimit(startTime);
+            return Math.min(Math.max(2, Number(hours) || 2), Math.min(12, limit));
+        }
+
+        function costFor(item, schedule) {
+            if (schedule.mode === 'HOURLY') {
+                const hours = clampHours(schedule.start_time, schedule.hours_count);
+                const work = (Number(item.price_hour) || 0) * hours;
+                const saving = Math.max(0, work - (Number(item.price) || 0));
+                return { work, saving, hours };
+            }
+            const start = new Date(schedule.start_date);
+            const end = new Date(schedule.end_date);
+            const shifts = end < start ? 0 : Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
+            return { work: (Number(item.price) || 0) * shifts, saving: 0, shifts };
+        }
+
+        function makeField(labelText) {
+            const field = document.createElement('div');
+            field.className = 'field';
+            const label = document.createElement('label');
+            label.textContent = labelText;
+            field.appendChild(label);
+            return field;
+        }
+
+        function makeTimeOptions(select, startHour, endHour) {
+            for (let hour = startHour; hour <= endHour; hour += 1) {
+                const option = document.createElement('option');
+                option.value = String(hour).padStart(2, '0') + ':00';
+                option.textContent = option.value;
+                select.appendChild(option);
+            }
         }
 
         function renderItems() {
@@ -177,8 +226,14 @@
             list.replaceChildren();
 
             items.forEach(item => {
+                const schedule = schedules.get(Number(item.id)) || defaultSchedule();
+                schedules.set(Number(item.id), schedule);
+
+                const hasHourly = Number(item.price_hour) > 0;
+
                 const wrapper = document.createElement('article');
                 wrapper.className = 'checkout-item';
+                wrapper.dataset.itemId = String(item.id);
 
                 const head = document.createElement('div');
                 head.className = 'checkout-item-head';
@@ -192,7 +247,7 @@
                 const title = document.createElement('h3');
                 title.textContent = item.name || 'Спецтехника';
                 const meta = document.createElement('p');
-                meta.textContent = (item.category || 'Спецтехника') + ' · смена 8 часов';
+                meta.textContent = (item.category || 'Спецтехника') + ' · смена или почасово';
                 info.append(title, meta);
 
                 const price = document.createElement('div');
@@ -202,8 +257,157 @@
                 const unit = document.createElement('span');
                 unit.textContent = 'BYN / смена';
                 price.append(strong, unit);
+                if (hasHourly) {
+                    const secondary = document.createElement('div');
+                    secondary.className = 'price-secondary';
+                    secondary.textContent = 'или ' + money(item.price_hour) + ' / час';
+                    price.appendChild(secondary);
+                }
 
                 head.append(image, info, price);
+
+                /* Режим аренды */
+                const modeRow = document.createElement('div');
+                modeRow.className = 'checkout-item-schedule';
+                const modeLabel = document.createElement('span');
+                modeLabel.className = 'field-label';
+                modeLabel.textContent = 'Режим аренды';
+                const modeSwitch = document.createElement('div');
+                modeSwitch.className = 'mode-switch';
+                modeSwitch.setAttribute('role', 'group');
+                modeSwitch.setAttribute('aria-label', 'Режим аренды для ' + (item.name || 'техники'));
+
+                const shiftBtn = document.createElement('button');
+                shiftBtn.type = 'button';
+                shiftBtn.dataset.mode = 'SHIFT';
+                shiftBtn.textContent = 'Смена 8 ч · ' + Number(item.price || 0).toLocaleString('ru-RU') + ' BYN';
+                const hourlyBtn = document.createElement('button');
+                hourlyBtn.type = 'button';
+                hourlyBtn.dataset.mode = 'HOURLY';
+                hourlyBtn.textContent = hasHourly
+                    ? 'По часам · ' + Number(item.price_hour).toLocaleString('ru-RU') + ' BYN/ч'
+                    : 'По часам недоступно';
+                hourlyBtn.disabled = !hasHourly;
+
+                modeSwitch.append(shiftBtn, hourlyBtn);
+                modeRow.append(modeLabel, modeSwitch);
+
+                /* Поля расписания */
+                const grid = document.createElement('div');
+                grid.className = 'schedule-grid';
+
+                const startField = makeField('Дата');
+                const startDateInput = document.createElement('input');
+                startDateInput.type = 'date';
+                startDateInput.value = schedule.start_date;
+                startDateInput.min = isoDate(startOfToday());
+                startDateInput.required = true;
+                startField.appendChild(startDateInput);
+
+                const endField = makeField('Дата окончания');
+                const endDateInput = document.createElement('input');
+                endDateInput.type = 'date';
+                endDateInput.value = schedule.end_date;
+                endDateInput.min = schedule.start_date;
+                endDateInput.required = true;
+                endField.appendChild(endDateInput);
+
+                const timeField = makeField('Время начала');
+                const timeSelect = document.createElement('select');
+                makeTimeOptions(timeSelect, 8, 18);
+                timeSelect.value = schedule.start_time;
+                timeField.appendChild(timeSelect);
+
+                const hoursField = makeField('Количество часов');
+                const hoursSelect = document.createElement('select');
+                for (let hours = 2; hours <= 12; hours += 1) {
+                    const option = document.createElement('option');
+                    option.value = String(hours);
+                    option.textContent = hours + ' ч';
+                    hoursSelect.appendChild(option);
+                }
+                hoursSelect.value = String(schedule.hours_count);
+                hoursField.appendChild(hoursSelect);
+
+                grid.append(startField, endField, timeField, hoursField);
+
+                const costRow = document.createElement('div');
+                costRow.className = 'checkout-item-cost';
+                const costLabel = document.createElement('span');
+                const costValue = document.createElement('strong');
+                costRow.append(costLabel, costValue);
+
+                const savingsNote = document.createElement('p');
+                savingsNote.className = 'savings-note';
+                savingsNote.hidden = true;
+
+                function applyMode(mode) {
+                    schedule.mode = mode;
+                    shiftBtn.classList.toggle('is-active', mode === 'SHIFT');
+                    hourlyBtn.classList.toggle('is-active', mode === 'HOURLY');
+                    shiftBtn.setAttribute('aria-pressed', mode === 'SHIFT' ? 'true' : 'false');
+                    hourlyBtn.setAttribute('aria-pressed', mode === 'HOURLY' ? 'true' : 'false');
+
+                    const isHourly = mode === 'HOURLY';
+                    startField.querySelector('label').textContent = isHourly ? 'Дата работы' : 'Дата начала';
+                    endField.hidden = isHourly;
+                    endDateInput.required = !isHourly;
+                    timeField.hidden = !isHourly;
+                    hoursField.hidden = !isHourly;
+
+                    if (isHourly) {
+                        endDateInput.value = startDateInput.value;
+                    }
+                    refresh();
+                }
+
+                function refresh() {
+                    schedule.start_date = startDateInput.value;
+                    schedule.end_date = endDateInput.value;
+                    schedule.start_time = timeSelect.value;
+
+                    const maxHours = hoursLimit(timeSelect.value);
+                    const previousHours = Number(hoursSelect.value) || 2;
+                    const hours = clampHours(timeSelect.value, previousHours);
+                    if (hours !== previousHours) {
+                        hoursSelect.value = String(hours);
+                    }
+                    schedule.hours_count = hours;
+
+                    const result = costFor(item, schedule);
+                    if (schedule.mode === 'HOURLY') {
+                        const startMinutes = minutesOf(schedule.start_time);
+                        const endMinutes = startMinutes + hours * 60;
+                        const endTime = String(Math.floor(endMinutes / 60)).padStart(2, '0') + ':'
+                            + String(endMinutes % 60).padStart(2, '0');
+                        costLabel.textContent = hours + ' ч · ' + schedule.start_time + '–' + endTime;
+                        savingsNote.hidden = result.saving <= 0;
+                        savingsNote.textContent = result.saving > 0
+                            ? 'Смена на этот день выгоднее на ' + money(result.saving) + '.'
+                            : '';
+                    } else {
+                        const shifts = result.shifts || 0;
+                        costLabel.textContent = shifts
+                            ? shifts + ' ' + (shifts === 1 ? 'смена' : 'смены') + ' · ' + (shifts * 8) + ' ч'
+                            : 'Проверьте даты';
+                        savingsNote.hidden = true;
+                    }
+                    costValue.textContent = money(result.work);
+                    renderSummary();
+                }
+
+                shiftBtn.addEventListener('click', () => applyMode('SHIFT'));
+                hourlyBtn.addEventListener('click', () => applyMode('HOURLY'));
+                startDateInput.addEventListener('change', () => {
+                    endDateInput.min = startDateInput.value;
+                    if (schedule.mode === 'HOURLY' || endDateInput.value < startDateInput.value) {
+                        endDateInput.value = startDateInput.value;
+                    }
+                    refresh();
+                });
+                endDateInput.addEventListener('change', refresh);
+                timeSelect.addEventListener('change', refresh);
+                hoursSelect.addEventListener('change', refresh);
 
                 const options = document.createElement('div');
                 options.className = 'checkout-item-options';
@@ -241,11 +445,6 @@
                     });
 
                     options.append(label, fileField);
-                } else {
-                    const note = document.createElement('p');
-                    note.className = 'field-note';
-                    note.textContent = 'Аренда только с машинистом парка.';
-                    options.appendChild(note);
                 }
 
                 const remove = document.createElement('button');
@@ -256,31 +455,57 @@
                 remove.addEventListener('click', () => STA.cart.remove(item.id));
                 options.appendChild(remove);
 
-                wrapper.append(head, options);
+                wrapper.append(head, modeRow, grid, costRow, savingsNote, options);
                 list.appendChild(wrapper);
+
+                applyMode(schedule.mode);
             });
 
             document.getElementById('summaryCount').textContent = String(items.length);
             document.getElementById('checkoutItemsNote').textContent = items.length
-                ? 'Проверьте состав и условия по каждой машине.'
+                ? 'Для каждой машины выберите режим и время. Почасовка — от 2 до 12 часов в пределах одного дня, с 08:00 до 20:00.'
                 : 'В заявке пока нет позиций.';
+            renderSummary();
+        }
+
+        function collectSummary() {
+            const items = STA.cart.read();
+            let work = 0;
+            let delivery = 0;
+            let hourlyCount = 0;
+            let shiftCount = 0;
+            let hoursTotal = 0;
+            let shiftsTotal = 0;
+
+            items.forEach(item => {
+                const schedule = schedules.get(Number(item.id)) || defaultSchedule();
+                const result = costFor(item, schedule);
+                work += result.work;
+                delivery += Number(item.delivery_price) || 0;
+                if (schedule.mode === 'HOURLY') {
+                    hourlyCount += 1;
+                    hoursTotal += result.hours;
+                } else {
+                    shiftCount += 1;
+                    shiftsTotal += result.shifts || 0;
+                }
+            });
+
+            return { items, work, delivery, hourlyCount, shiftCount, hoursTotal, shiftsTotal };
         }
 
         function renderSummary() {
-            const items = STA.cart.read();
-            const shifts = shiftsCount();
-            const shiftPrice = STA.cart.totalPerShift();
-            const delivery = items.reduce((sum, item) => sum + (Number(item.delivery_price) || 0), 0);
-            const shiftsCost = shiftPrice * shifts;
-            const total = shiftsCost + delivery;
-            const vat = total * 20 / 120;
+            const state = collectSummary();
+            const parts = [];
+            if (state.shiftCount) parts.push(state.shiftCount + ' смен. · ' + state.shiftsTotal * 8 + ' ч');
+            if (state.hourlyCount) parts.push(state.hourlyCount + ' почас. · ' + state.hoursTotal + ' ч');
 
-            document.getElementById('calcShiftsCount').textContent = shifts
-                ? `${shifts} смен (${shifts * 8} ч)`
-                : 'Укажите даты';
-            document.getElementById('calcShiftsCost').textContent = money(shiftsCost);
-            document.getElementById('calcDeliveryCost').textContent = money(delivery);
-            document.getElementById('calcVatAmount').textContent = money(vat);
+            document.getElementById('calcScheduleLabel').textContent = state.items.length ? 'График работы' : 'Работа';
+            document.getElementById('calcScheduleValue').textContent = parts.length ? parts.join(' + ') : '—';
+            document.getElementById('calcWorkCost').textContent = money(state.work);
+            document.getElementById('calcDeliveryCost').textContent = money(state.delivery);
+            const total = state.work + state.delivery;
+            document.getElementById('calcVatAmount').textContent = money(total * 20 / 120);
             document.getElementById('calcTotalCost').textContent = money(total);
         }
 
@@ -290,28 +515,32 @@
             empty.classList.toggle('hidden', hasItems);
             if (hasItems) {
                 renderItems();
-                renderSummary();
             }
         }
-
-        [startInput, endInput].forEach(input => {
-            input.addEventListener('change', () => {
-                if (startInput.value && endInput.value && endInput.value < startInput.value) {
-                    endInput.value = startInput.value;
-                }
-                endInput.min = startInput.value || '';
-                deliveryDateInput.max = startInput.value || '';
-                if (deliveryDateInput.value > startInput.value) {
-                    deliveryDateInput.value = startInput.value;
-                }
-                renderSummary();
-            });
-        });
 
         STA.cart.updateUI();
         setDefaults();
         syncVisibility();
-        deliveryDateInput.max = startInput.value || '';
+
+        (async function refreshPhoneStatus() {
+            if (!getAuthToken()) return;
+            try {
+                const response = await apiFetch('/api/v1/auth/phone/status');
+                if (!response.ok) return;
+                const status = await response.json();
+                const user = getCurrentUser();
+                if (status.verified) {
+                    user.phone = status.phone || user.phone;
+                    user.phone_verified_at = user.phone_verified_at || new Date().toISOString();
+                    localStorage.setItem('user_data', JSON.stringify(user));
+                    document.getElementById('checkoutPhoneNote').hidden = true;
+                } else {
+                    document.getElementById('checkoutPhoneNote').hidden = false;
+                }
+            } catch (error) {
+                /* без статуса остаётся локальная отметка */
+            }
+        })();
 
         window.addEventListener('sta:cart-change', syncVisibility);
 
@@ -329,15 +558,49 @@
                 }, 800);
                 return;
             }
-
-            const startDate = startInput.value;
-            const endDate = endInput.value;
-            if (!startDate || !endDate || endDate < startDate) {
-                showToast('Проверьте даты аренды', 'error');
+            if (!getCurrentUser().phone_verified_at) {
+                showToast('Подтвердите телефон, чтобы отправить заявку', 'warning');
+                window.setTimeout(() => {
+                    window.location.href = '/verify-phone';
+                }, 800);
                 return;
             }
-            if (deliveryDateInput.value > startDate) {
-                showToast('Дата подачи не может быть позже начала аренды', 'error');
+
+            const payloadItems = [];
+            for (const item of items) {
+                const schedule = schedules.get(Number(item.id));
+                if (!schedule || !schedule.start_date) {
+                    showToast('Укажите дату для «' + (item.name || 'техники') + '»', 'error');
+                    return;
+                }
+                if (schedule.mode === 'SHIFT') {
+                    if (!schedule.end_date || schedule.end_date < schedule.start_date) {
+                        showToast('Проверьте даты для «' + (item.name || 'техники') + '»', 'error');
+                        return;
+                    }
+                    payloadItems.push({
+                        equipment_id: Number(item.id),
+                        rental_mode: 'SHIFT',
+                        start_date: schedule.start_date,
+                        end_date: schedule.end_date,
+                        without_operator: Boolean(document.getElementById('withoutOp-' + item.id)?.checked)
+                    });
+                } else {
+                    const hours = clampHours(schedule.start_time, schedule.hours_count);
+                    payloadItems.push({
+                        equipment_id: Number(item.id),
+                        rental_mode: 'HOURLY',
+                        start_date: schedule.start_date,
+                        end_date: schedule.start_date,
+                        start_time: schedule.start_time,
+                        hours_count: hours,
+                        without_operator: Boolean(document.getElementById('withoutOp-' + item.id)?.checked)
+                    });
+                }
+            }
+
+            if (!deliveryDateInput.value) {
+                showToast('Укажите дату подачи', 'error');
                 return;
             }
 
@@ -347,12 +610,7 @@
                 contact_phone: document.getElementById('checkoutContactPhone').value.trim(),
                 delivery_datetime: `${deliveryDateInput.value}T${document.getElementById('checkoutDeliveryTime').value}:00`,
                 customer_notes: document.getElementById('checkoutNotes').value.trim() || null,
-                items: items.map(item => ({
-                    equipment_id: Number(item.id),
-                    start_date: startDate,
-                    end_date: endDate,
-                    without_operator: Boolean(document.getElementById('withoutOp-' + item.id)?.checked)
-                }))
+                items: payloadItems
             };
 
             submitButton.disabled = true;

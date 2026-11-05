@@ -4,7 +4,7 @@ from app.models.equipment import EquipmentStatus
 
 
 class DashboardStatsResponse(BaseModel):
-    """Сводные показатели эффективности и аналитики автопарка (Yandex Fleet KPI)."""
+    """Сводные показатели эффективности и аналитики автопарка (KPI диспетчера)."""
     # Парк техники
     total_equipment: int = Field(..., description="Всего единиц техники на балансе")
     available_equipment: int = Field(..., description="Свободно и готово к выезду")

@@ -1,0 +1,100 @@
+<div id="bookingModal" class="booking-modal hidden" data-today="{{ today }}" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-panel">
+        <div class="modal-head">
+            <div>
+                <p>Заявка на аренду</p>
+                <h2 id="modalTitle">Выбор дат</h2>
+                <p id="modalEquipName" style="margin-top:6px;color:var(--ink-soft);font-family:var(--font-sans);font-size:13px;letter-spacing:0;text-transform:none;">Спецтехника</p>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeBookingModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <form id="bookingForm" class="modal-form" onsubmit="submitBooking(event)">
+            <div class="modal-body">
+                <input type="hidden" id="modalEquipId">
+                <input type="hidden" id="modalPricePerShift">
+                <input type="hidden" id="modalPricePerHour">
+                <input type="hidden" id="modalDeliveryPrice">
+                <input type="hidden" id="modalDeliveryType">
+                <input type="hidden" id="modalRentalMode" value="SHIFT">
+
+                <div class="field field-full" style="margin-bottom:16px;">
+                    <span class="field-label">Режим аренды</span>
+                    <div class="mode-switch" id="modalModeSwitch" role="group" aria-label="Режим аренды">
+                        <button type="button" data-mode="SHIFT" class="is-active" aria-pressed="true">Смена 8 часов</button>
+                        <button type="button" data-mode="HOURLY" aria-pressed="false">По часам</button>
+                    </div>
+                    <p class="field-note" id="modalModeNote">Смена — 8 часов работы. По часам — от 2 до 12 часов в пределах одного дня, с 08:00 до 20:00.</p>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="modalStartDate" id="modalStartDateLabel">Дата начала <span class="req">*</span></label>
+                        <input type="date" id="modalStartDate" required onchange="recalculateEstimate()">
+                    </div>
+                    <div class="field" id="modalEndDateField">
+                        <label for="modalEndDate">Дата окончания <span class="req">*</span></label>
+                        <input type="date" id="modalEndDate" required onchange="recalculateEstimate()">
+                    </div>
+                    <div class="field" id="modalStartTimeField" hidden>
+                        <label for="modalStartTime">Время начала <span class="req">*</span></label>
+                        <select id="modalStartTime" onchange="recalculateEstimate()"></select>
+                    </div>
+                    <div class="field" id="modalHoursField" hidden>
+                        <label for="modalHours">Количество часов <span class="req">*</span></label>
+                        <select id="modalHours" onchange="recalculateEstimate()"></select>
+                    </div>
+                    <div class="field">
+                        <label for="modalDeliveryTime">Время подачи <span class="req">*</span></label>
+                        <input type="time" id="modalDeliveryTime" value="08:30" required>
+                    </div>
+                    <div class="field field-full">
+                        <label for="modalSiteAddress">Адрес объекта <span class="req">*</span></label>
+                        <input type="text" id="modalSiteAddress" placeholder="г. Минск, пр-т Победителей, 84" minlength="5" maxlength="255" required>
+                    </div>
+                    <div class="field">
+                        <label for="modalContactName">Контактное лицо <span class="req">*</span></label>
+                        <input type="text" id="modalContactName" placeholder="Ковалев А.С." minlength="2" maxlength="150" required>
+                    </div>
+                    <div class="field">
+                        <label for="modalContactPhone">Телефон <span class="req">*</span></label>
+                        <input type="text" id="modalContactPhone" placeholder="+375293334455" minlength="7" maxlength="25" required>
+                    </div>
+                </div>
+
+                <div class="form-section" id="withoutOperatorBlock" style="margin-top:22px;padding-bottom:0;">
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="modalWithoutOp" onchange="toggleLicenseUpload(this.checked)">
+                        <span>Аренда без нашего машиниста</span>
+                    </label>
+                    <p class="field-note" id="operatorDocReq" style="margin-top:8px;">Требуется квалификационный документ.</p>
+                    <div class="field file-field hidden" id="licenseUploadField" style="margin-top:10px;">
+                        <label for="modalLicenseFile">Удостоверение машиниста</label>
+                        <input type="file" id="modalLicenseFile" accept=".pdf,.jpg,.jpeg,.png,.webp">
+                        <p class="field-note">PDF или изображение до 5 МБ. Документ проверит диспетчер.</p>
+                    </div>
+                </div>
+
+                <div class="summary-card" style="margin-top:22px;">
+                    <h2>Предварительный расчёт</h2>
+                    <div class="summary-row"><span id="calcShiftsCount">—</span><span id="calcUnitLabel">смены</span></div>
+                    <div class="summary-row"><span>Стоимость работы</span><span id="calcShiftsCost">0.00 BYN</span></div>
+                    <div class="summary-row"><span>Доставка</span><span id="calcDeliveryCost">0.00 BYN</span></div>
+                    <div class="summary-row is-saving" id="calcSavingsRow" hidden><span>Смена выгоднее на</span><span id="calcSavings">0.00 BYN</span></div>
+                    <div class="summary-row is-muted"><span>В том числе НДС 20%</span><span id="calcVatAmount">0.00 BYN</span></div>
+                    <div class="summary-total"><span>Итого</span><strong id="calcTotalCost">0.00 BYN</strong></div>
+                </div>
+                <p class="summary-note">Итоговая стоимость подтверждается диспетчером после проверки занятости машины и условий подачи.</p>
+            </div>
+
+            <div class="modal-foot">
+                <div class="modal-total">Заявка не является оплатой<span><strong>Без предоплаты</strong></span></div>
+                <button type="submit" class="btn btn-dark" id="submitOrderBtn">Подтвердить и отправить заявку</button>
+            </div>
+        </form>
+    </div>
+</div>

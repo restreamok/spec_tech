@@ -6,10 +6,9 @@ from datetime import date, datetime, timedelta, timezone
 import io
 import os
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
-from app.db.base import Base
+from tests.pg_test_env import make_test_engine, prepare_database
 from app.models.user import User, UserRole, CustomerType
 from app.models.category import Category
 from app.models.equipment import Equipment, DeliveryType, EquipmentStatus
@@ -18,22 +17,12 @@ from app.core.security import get_password_hash
 from app.api.deps import get_db
 from app.main import app
 
-# Создаем изолированную базу данных SQLite в памяти с StaticPool
-TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
-test_engine = create_async_engine(
-    TEST_DB_URL,
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-    echo=False
-)
-TestSessionLocal = async_sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
+# Изолированная база PostgreSQL для этого сьюта (не пересекается с рабочей spetsteh_db)
+test_engine, TestSessionLocal = make_test_engine("orders_flow")
 
 
-async def init_test_db():
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    async with TestSessionLocal() as session:
+async def _seed(session):
+    if True:
         # 1. Пользователи
         admin_user = User(
             email="manager@spetsteh.by",
@@ -119,6 +108,10 @@ async def init_test_db():
         )
         session.add_all([cat320, jcb220, vs22])
         await session.commit()
+
+
+async def init_test_db():
+    await prepare_database(test_engine, _seed)
 
 
 async def override_get_db():

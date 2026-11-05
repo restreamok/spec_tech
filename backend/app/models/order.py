@@ -1,5 +1,5 @@
 import enum
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import TYPE_CHECKING, List, Optional
 from sqlalchemy import (
     Boolean,
@@ -11,11 +11,13 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    Time,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from app.models.equipment import DeliveryType
+from app.models.user import CustomerType
 
 if TYPE_CHECKING:
     from app.models.user import User
@@ -39,6 +41,21 @@ class OrderStatus(str, enum.Enum):
             val_upper = value.upper()
             for member in cls:
                 if member.name == val_upper or member.value == val_upper:
+                    return member
+        return None
+
+
+class RentalMode(str, enum.Enum):
+    """Режим аренды техники."""
+    SHIFT = "SHIFT"      # Стандартная смена 8 часов (может быть несколько дней)
+    HOURLY = "HOURLY"    # Почасовая аренда в пределах одного дня
+
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            val_upper = value.upper()
+            for member in cls:
+                if member.name == val_upper or member.value.upper() == val_upper:
                     return member
         return None
 
@@ -136,6 +153,17 @@ class Order(Base):
         default=0.0,
         nullable=False,
         comment="Полная итоговая стоимость заказа, BYN"
+    )
+    total_hourly_cost: Mapped[float] = mapped_column(
+        Numeric(12, 2),
+        default=0.0,
+        nullable=False,
+        comment="Суммарная стоимость почасовой аренды, BYN"
+    )
+    customer_type_snapshot: Mapped[Optional[CustomerType]] = mapped_column(
+        Enum(CustomerType, name="customer_type", native_enum=True),
+        nullable=True,
+        comment="Тип заказчика на момент оформления (физлицо или юрлицо)"
     )
 
     created_at: Mapped[datetime] = mapped_column(
@@ -305,7 +333,23 @@ class OrderItem(Base):
         Integer,
         nullable=False,
         default=1,
-        comment="Количество оплачиваемых смен (дней)"
+        comment="Количество оплачиваемых смен (0 для почасовой аренды)"
+    )
+    rental_mode: Mapped[RentalMode] = mapped_column(
+        Enum(RentalMode, name="rental_mode", native_enum=True),
+        default=RentalMode.SHIFT,
+        nullable=False,
+        comment="Режим аренды позиции: смена или почасовая"
+    )
+    start_time: Mapped[Optional[time]] = mapped_column(
+        Time,
+        nullable=True,
+        comment="Время начала работы на объекте (для почасовой аренды)"
+    )
+    hours_count: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        nullable=True,
+        comment="Количество оплачиваемых часов работы (для почасовой аренды)"
     )
 
     # Условия оператора и подтверждающие документы
@@ -332,6 +376,17 @@ class OrderItem(Base):
         Numeric(10, 2),
         nullable=False,
         comment="Зафиксированная цена смены (8ч), BYN"
+    )
+    price_per_hour_snapshot: Mapped[Optional[float]] = mapped_column(
+        Numeric(10, 2),
+        nullable=True,
+        comment="Зафиксированная цена часа работы (для почасовой аренды), BYN"
+    )
+    hours_cost: Mapped[float] = mapped_column(
+        Numeric(10, 2),
+        nullable=False,
+        default=0.0,
+        comment="Стоимость почасовой работы по позиции, BYN"
     )
     delivery_price_snapshot: Mapped[float] = mapped_column(
         Numeric(10, 2),

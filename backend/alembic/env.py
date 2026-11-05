@@ -22,9 +22,12 @@ import app.models  # noqa: F401 - регистрация моделей в Base.
 # Конфигурация Alembic
 config = context.config
 
-# Динамически устанавливаем URL подключения к базе данных из настроек приложения
-if settings.DATABASE_URL:
-    config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# Динамически устанавливаем URL подключения к базе данных из настроек приложения.
+# Переменная окружения TEST_DATABASE_URL позволяет накатить миграции на тестовую базу:
+#   $env:TEST_DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5432/spetsteh_db_test"
+migration_url = os.getenv("TEST_DATABASE_URL") or settings.DATABASE_URL
+if migration_url:
+    config.set_main_option("sqlalchemy.url", migration_url)
 
 # Настройка логирования
 if config.config_file_name is not None:

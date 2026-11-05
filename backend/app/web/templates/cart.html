@@ -85,7 +85,7 @@
             link.textContent = item.name || 'Спецтехника';
             title.appendChild(link);
             const note = document.createElement('p');
-            note.textContent = 'Смена 8 часов · оператор и доставка по условиям парка';
+            note.textContent = 'Смена 8 часов или почасово от 2 до 12 ч · оператор и доставка по условиям парка';
             info.append(meta, title, note);
 
             const side = document.createElement('div');
@@ -97,6 +97,12 @@
             const unit = document.createElement('span');
             unit.textContent = 'BYN / смена';
             price.append(strong, unit);
+            if (Number(item.price_hour) > 0) {
+                const secondary = document.createElement('div');
+                secondary.className = 'price-secondary';
+                secondary.textContent = 'или ' + formatMoney(item.price_hour) + ' / час';
+                price.appendChild(secondary);
+            }
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'cart-remove';
