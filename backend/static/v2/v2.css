@@ -1950,8 +1950,239 @@ html.dialog-open {
 }
 
 .field-error {
+    margin: 0;
     color: #a05b4d;
     font-size: 10px;
+    line-height: 1.45;
+}
+
+.field.is-invalid input:not([type="hidden"]),
+.field.is-invalid select,
+.field.is-invalid textarea,
+.field.is-invalid .date-field-control {
+    border-color: #a05b4d;
+}
+
+.form-error-summary {
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    background: var(--paper);
+    border: 1px solid #c9a49a;
+    border-radius: var(--radius);
+}
+
+.form-error-summary strong {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.form-error-summary ul {
+    margin: 0;
+    padding-left: 16px;
+    color: #a05b4d;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+/* Date picker */
+
+.date-field {
+    position: relative;
+    display: flex;
+}
+
+.date-field-control {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 11px;
+    background: #fff;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+}
+
+.date-field-control:hover {
+    border-color: var(--ink-soft);
+}
+
+.date-field-control:focus {
+    border-color: var(--ink);
+    outline: none;
+}
+
+.date-field-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.date-field-control.is-placeholder .date-field-text {
+    color: var(--muted);
+}
+
+.date-field-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.datepicker-popover {
+    position: fixed;
+    z-index: 140;
+    width: 310px;
+    padding: 12px;
+    background: var(--paper);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+}
+
+.datepicker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+.datepicker-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-align: center;
+}
+
+.datepicker-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+
+.datepicker-nav:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+}
+
+.datepicker-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    margin-top: 10px;
+}
+
+.datepicker-weekdays span {
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 8px;
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.datepicker-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    margin-top: 6px;
+}
+
+.datepicker-day {
+    height: 34px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.datepicker-day:hover {
+    background: var(--surface);
+}
+
+.datepicker-day.is-outside {
+    color: var(--muted);
+    opacity: 0.55;
+}
+
+.datepicker-day.is-today {
+    border-color: var(--line-strong);
+}
+
+.datepicker-day.is-selected {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+}
+
+.datepicker-day.is-disabled {
+    background: transparent;
+    color: var(--line-strong);
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.datepicker-foot {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+}
+
+.datepicker-today {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--ink-soft);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.datepicker-today:hover {
+    color: var(--ink);
+}
+
+@media (max-width: 560px) {
+    .datepicker-popover.is-sheet {
+        left: 12px !important;
+        right: 12px !important;
+        top: auto !important;
+        bottom: 12px !important;
+        width: auto;
+    }
+
+    .datepicker-day {
+        height: 38px;
+    }
 }
 
 .checkbox-row {

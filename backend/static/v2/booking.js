@@ -6,6 +6,33 @@
     const hoursSelect = document.getElementById('modalHours');
     const rentalModeInput = document.getElementById('modalRentalMode');
     const submitBtn = document.getElementById('submitOrderBtn');
+    const form = document.getElementById('bookingForm');
+    const startInput = document.getElementById('modalStartDate');
+    const endInput = document.getElementById('modalEndDate');
+
+    if (window.STA && window.STA.datepicker) {
+        window.STA.datepicker.attach(startInput);
+        window.STA.datepicker.attach(endInput);
+    }
+
+    function setDate(input, value, config) {
+        if (window.STA && window.STA.datepicker) {
+            window.STA.datepicker.setValue(input, value, config);
+        } else {
+            input.value = value;
+        }
+    }
+
+    function setDateMin(input, value) {
+        if (window.STA && window.STA.datepicker) {
+            window.STA.datepicker.setMin(input, value);
+        }
+    }
+
+    function todayIso() {
+        if (window.STA && window.STA.datepicker) return window.STA.datepicker.todayIso();
+        return new Date().toISOString().split('T')[0];
+    }
 
     const toast = (message, type) => {
         if (typeof window.showToast === 'function') {
@@ -57,9 +84,9 @@
             : 'Смена — 8 часов работы на объекте. Для нескольких дней укажите дату окончания.';
 
         if (isHourly) {
-            const startDate = document.getElementById('modalStartDate').value;
+            const startDate = startInput.value;
             if (startDate) {
-                document.getElementById('modalEndDate').value = startDate;
+                setDate(endInput, startDate);
             }
         }
         recalculateEstimate();
@@ -89,10 +116,10 @@
 
         setRentalMode('SHIFT');
 
-        const today = new Date((modal.dataset.today || new Date().toISOString().split('T')[0]) + 'T00:00:00');
+        const today = new Date((modal.dataset.today || todayIso()) + 'T00:00:00');
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
-        const dayAfter = new Date(tomorrow);
+        const dayAfter = new Date(today);
         dayAfter.setDate(dayAfter.getDate() + 2);
 
         const toLocalIso = (value) => {
@@ -102,10 +129,16 @@
             return `${year}-${month}-${day}`;
         };
 
-        document.getElementById('modalStartDate').value = toLocalIso(tomorrow);
-        document.getElementById('modalEndDate').value = toLocalIso(dayAfter);
+        setDateMin(startInput, toLocalIso(today));
+        setDate(startInput, toLocalIso(tomorrow));
+        setDate(endInput, toLocalIso(dayAfter));
+        setDateMin(endInput, toLocalIso(tomorrow));
         document.getElementById('modalContactName').value = user.full_name_or_company || '';
         document.getElementById('modalContactPhone').value = user.phone || '';
+
+        if (window.STA && window.STA.formValidation) {
+            window.STA.formValidation.clearForm(form);
+        }
 
         const withoutOpBlock = document.getElementById('withoutOperatorBlock');
         const reqDocEl = document.getElementById('operatorDocReq');
@@ -129,6 +162,7 @@
     }
 
     function close() {
+        if (window.STA && window.STA.datepicker) window.STA.datepicker.close();
         modal.classList.add('hidden');
         document.body.style.overflow = '';
     }
@@ -215,6 +249,40 @@
 
     async function submitBooking(event) {
         event.preventDefault();
+
+        const deliveryDateForCheck = startInput.value;
+        const deliveryTimeForCheck = document.getElementById('modalDeliveryTime').value;
+        const customErrors = [];
+
+        if (
+            rentalModeInput.value === 'SHIFT'
+            && startInput.value
+            && endInput.value
+            && endInput.value < startInput.value
+        ) {
+            customErrors.push({
+                input: endInput,
+                message: 'Дата окончания не может быть раньше даты начала'
+            });
+        }
+
+        if (deliveryDateForCheck && deliveryTimeForCheck) {
+            const deliveryMoment = new Date(`${deliveryDateForCheck}T${deliveryTimeForCheck}:00`);
+            if (deliveryMoment < new Date()) {
+                customErrors.push({
+                    input: startInput,
+                    message: 'Дата и время подачи не могут быть в прошлом'
+                });
+            }
+        }
+
+        if (window.STA && window.STA.formValidation) {
+            const validation = window.STA.formValidation.validateForm(form, {
+                custom: () => customErrors
+            });
+            if (!validation.valid) return;
+        }
+
         submitBtn.disabled = true;
         submitBtn.textContent = 'Оформление...';
 
@@ -292,6 +360,16 @@
 
     document.querySelectorAll('#modalModeSwitch button').forEach((button) => {
         button.addEventListener('click', () => setRentalMode(button.dataset.mode));
+    });
+
+    startInput.addEventListener('change', () => {
+        if (startInput.value) setDateMin(endInput, startInput.value);
+        if (rentalModeInput.value === 'HOURLY') {
+            setDate(endInput, startInput.value);
+        } else if (endInput.value && startInput.value && endInput.value < startInput.value) {
+            setDate(endInput, startInput.value);
+        }
+        recalculateEstimate();
     });
 
     modal.addEventListener('click', (event) => {

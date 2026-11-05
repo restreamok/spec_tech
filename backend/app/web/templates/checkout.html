@@ -21,13 +21,14 @@
 
     <div class="checkout-layout" id="checkoutLayout">
         <form class="form-card" id="checkoutForm" data-today="{{ today }}" novalidate>
+            <div class="form-error-summary" data-form-errors hidden></div>
             <section class="form-section">
                 <h2>Подача на объект</h2>
                 <p>Подача — по Минску и Минской области. Время в пути не входит в оплачиваемые часы работы.</p>
                 <div class="form-grid">
                     <div class="field">
                         <label for="checkoutDeliveryDate">Дата подачи <span class="req">*</span></label>
-                        <input type="date" id="checkoutDeliveryDate" required>
+                        <input type="date" id="checkoutDeliveryDate" data-datepicker required>
                     </div>
                     <div class="field">
                         <label for="checkoutDeliveryTime">Время подачи <span class="req">*</span></label>
@@ -99,8 +100,28 @@
         const form = document.getElementById('checkoutForm');
         const list = document.getElementById('checkoutItems');
         const deliveryDateInput = document.getElementById('checkoutDeliveryDate');
+        const deliveryTimeInput = document.getElementById('checkoutDeliveryTime');
         const submitButton = document.getElementById('checkoutSubmit');
         const authNote = document.getElementById('checkoutAuthNote');
+
+        const datepicker = window.STA && window.STA.datepicker;
+        const validation = window.STA && window.STA.formValidation;
+
+        function attachDate(input) {
+            if (datepicker) datepicker.attach(input);
+        }
+
+        function setDateValue(input, value, config) {
+            if (datepicker) {
+                datepicker.setValue(input, value, config);
+            } else {
+                input.value = value;
+            }
+        }
+
+        function setDateMin(input, value) {
+            if (datepicker) datepicker.setMin(input, value);
+        }
 
         const schedules = new Map();
 
@@ -129,14 +150,14 @@
         }
 
         function setDefaults() {
+            attachDate(deliveryDateInput);
+
             const today = startOfToday();
             const tomorrow = new Date(today);
             tomorrow.setDate(tomorrow.getDate() + 1);
-            const dayAfter = new Date(tomorrow);
-            dayAfter.setDate(dayAfter.getDate() + 2);
 
-            deliveryDateInput.value = isoDate(tomorrow);
-            deliveryDateInput.min = isoDate(today);
+            setDateValue(deliveryDateInput, isoDate(tomorrow));
+            setDateMin(deliveryDateInput, isoDate(today));
 
             const user = getCurrentUser();
             if (user) {
@@ -165,7 +186,7 @@
             const today = startOfToday();
             const tomorrow = new Date(today);
             tomorrow.setDate(tomorrow.getDate() + 1);
-            const dayAfter = new Date(tomorrow);
+            const dayAfter = new Date(today);
             dayAfter.setDate(dayAfter.getDate() + 2);
             return {
                 mode: 'SHIFT',
@@ -203,11 +224,12 @@
             return { work: (Number(item.price) || 0) * shifts, saving: 0, shifts };
         }
 
-        function makeField(labelText) {
+        function makeField(labelText, id) {
             const field = document.createElement('div');
             field.className = 'field';
             const label = document.createElement('label');
             label.textContent = labelText;
+            if (id) label.htmlFor = id;
             field.appendChild(label);
             return field;
         }
@@ -296,30 +318,40 @@
                 const grid = document.createElement('div');
                 grid.className = 'schedule-grid';
 
-                const startField = makeField('Дата');
+                const startField = makeField('Дата', 'itemStartDate-' + item.id);
                 const startDateInput = document.createElement('input');
                 startDateInput.type = 'date';
-                startDateInput.value = schedule.start_date;
-                startDateInput.min = isoDate(startOfToday());
+                startDateInput.id = 'itemStartDate-' + item.id;
+                startDateInput.dataset.datepicker = '';
+                startDateInput.dataset.errorRequired = 'Укажите дату начала для «' + (item.name || 'техники') + '»';
                 startDateInput.required = true;
                 startField.appendChild(startDateInput);
+                attachDate(startDateInput);
+                setDateMin(startDateInput, isoDate(startOfToday()));
+                setDateValue(startDateInput, schedule.start_date);
 
-                const endField = makeField('Дата окончания');
+                const endField = makeField('Дата окончания', 'itemEndDate-' + item.id);
                 const endDateInput = document.createElement('input');
                 endDateInput.type = 'date';
-                endDateInput.value = schedule.end_date;
-                endDateInput.min = schedule.start_date;
+                endDateInput.id = 'itemEndDate-' + item.id;
+                endDateInput.dataset.datepicker = '';
+                endDateInput.dataset.errorRequired = 'Укажите дату окончания для «' + (item.name || 'техники') + '»';
                 endDateInput.required = true;
                 endField.appendChild(endDateInput);
+                attachDate(endDateInput);
+                setDateMin(endDateInput, schedule.start_date);
+                setDateValue(endDateInput, schedule.end_date);
 
-                const timeField = makeField('Время начала');
+                const timeField = makeField('Время начала', 'itemStartTime-' + item.id);
                 const timeSelect = document.createElement('select');
+                timeSelect.id = 'itemStartTime-' + item.id;
                 makeTimeOptions(timeSelect, 8, 18);
                 timeSelect.value = schedule.start_time;
                 timeField.appendChild(timeSelect);
 
-                const hoursField = makeField('Количество часов');
+                const hoursField = makeField('Количество часов', 'itemHours-' + item.id);
                 const hoursSelect = document.createElement('select');
+                hoursSelect.id = 'itemHours-' + item.id;
                 for (let hours = 2; hours <= 12; hours += 1) {
                     const option = document.createElement('option');
                     option.value = String(hours);
@@ -328,6 +360,9 @@
                 }
                 hoursSelect.value = String(schedule.hours_count);
                 hoursField.appendChild(hoursSelect);
+
+                schedule.startInput = startDateInput;
+                schedule.endInput = endDateInput;
 
                 grid.append(startField, endField, timeField, hoursField);
 
@@ -356,8 +391,9 @@
                     hoursField.hidden = !isHourly;
 
                     if (isHourly) {
-                        endDateInput.value = startDateInput.value;
+                        setDateValue(endDateInput, startDateInput.value);
                     }
+                    setDateMin(endDateInput, startDateInput.value || isoDate(startOfToday()));
                     refresh();
                 }
 
@@ -399,9 +435,9 @@
                 shiftBtn.addEventListener('click', () => applyMode('SHIFT'));
                 hourlyBtn.addEventListener('click', () => applyMode('HOURLY'));
                 startDateInput.addEventListener('change', () => {
-                    endDateInput.min = startDateInput.value;
-                    if (schedule.mode === 'HOURLY' || endDateInput.value < startDateInput.value) {
-                        endDateInput.value = startDateInput.value;
+                    setDateMin(endDateInput, startDateInput.value);
+                    if (schedule.mode === 'HOURLY' || (endDateInput.value && endDateInput.value < startDateInput.value)) {
+                        setDateValue(endDateInput, startDateInput.value);
                     }
                     refresh();
                 });
@@ -542,6 +578,71 @@
             }
         })();
 
+        function collectCustomErrors() {
+            const errors = [];
+            const today = isoDate(startOfToday());
+            const deliveryDate = deliveryDateInput.value;
+            const deliveryTime = deliveryTimeInput.value;
+
+            if (deliveryDate) {
+                if (deliveryDate < today) {
+                    errors.push({ input: deliveryDateInput, message: 'Дата подачи не может быть в прошлом' });
+                } else if (deliveryDate === today && deliveryTime) {
+                    const now = new Date();
+                    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+                    if (minutesOf(deliveryTime) <= nowMinutes) {
+                        errors.push({ input: deliveryTimeInput, message: 'Время подачи уже прошло' });
+                    }
+                }
+            }
+
+            const items = STA.cart.read();
+            let earliestStart = '';
+
+            items.forEach(item => {
+                const schedule = schedules.get(Number(item.id));
+                if (!schedule) return;
+                const name = item.name || 'техника';
+                const start = (schedule.startInput && schedule.startInput.value) || schedule.start_date;
+                const end = (schedule.endInput && schedule.endInput.value) || schedule.end_date;
+
+                if (start) {
+                    if (!earliestStart || start < earliestStart) earliestStart = start;
+                    if (start < today) {
+                        errors.push({
+                            input: schedule.startInput,
+                            message: 'Дата для «' + name + '» не может быть в прошлом'
+                        });
+                    }
+                }
+
+                if (schedule.mode === 'SHIFT' && start && end && end < start) {
+                    errors.push({
+                        input: schedule.endInput,
+                        message: 'Дата окончания для «' + name + '» раньше даты начала'
+                    });
+                }
+            });
+
+            if (deliveryDate && earliestStart) {
+                if (deliveryDate > earliestStart) {
+                    errors.push({ input: deliveryDateInput, message: 'Подача не может быть позже начала аренды' });
+                } else {
+                    const difference = Math.round(
+                        (new Date(earliestStart + 'T00:00:00') - new Date(deliveryDate + 'T00:00:00')) / 86400000
+                    );
+                    if (difference > 14) {
+                        errors.push({
+                            input: deliveryDateInput,
+                            message: 'Подача — не более чем за 14 дней до начала аренды'
+                        });
+                    }
+                }
+            }
+
+            return errors;
+        }
+
         window.addEventListener('sta:cart-change', syncVisibility);
 
         form.addEventListener('submit', async (event) => {
@@ -564,6 +665,14 @@
                     window.location.href = '/verify-phone';
                 }, 800);
                 return;
+            }
+
+            if (validation) {
+                const result = validation.validateForm(form, { custom: collectCustomErrors });
+                if (!result.valid) {
+                    showToast('Проверьте выделенные поля', 'warning');
+                    return;
+                }
             }
 
             const payloadItems = [];

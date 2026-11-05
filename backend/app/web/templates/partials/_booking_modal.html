@@ -13,8 +13,9 @@
             </button>
         </div>
 
-        <form id="bookingForm" class="modal-form" onsubmit="submitBooking(event)">
+        <form id="bookingForm" class="modal-form" onsubmit="submitBooking(event)" novalidate>
             <div class="modal-body">
+                <div class="form-error-summary" data-form-errors hidden></div>
                 <input type="hidden" id="modalEquipId">
                 <input type="hidden" id="modalPricePerShift">
                 <input type="hidden" id="modalPricePerHour">
@@ -34,11 +35,11 @@
                 <div class="form-grid">
                     <div class="field">
                         <label for="modalStartDate" id="modalStartDateLabel">Дата начала <span class="req">*</span></label>
-                        <input type="date" id="modalStartDate" required onchange="recalculateEstimate()">
+                        <input type="date" id="modalStartDate" data-datepicker required onchange="recalculateEstimate()">
                     </div>
                     <div class="field" id="modalEndDateField">
                         <label for="modalEndDate">Дата окончания <span class="req">*</span></label>
-                        <input type="date" id="modalEndDate" required onchange="recalculateEstimate()">
+                        <input type="date" id="modalEndDate" data-datepicker required onchange="recalculateEstimate()">
                     </div>
                     <div class="field" id="modalStartTimeField" hidden>
                         <label for="modalStartTime">Время начала <span class="req">*</span></label>
