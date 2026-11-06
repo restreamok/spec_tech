@@ -26,14 +26,28 @@
                 <h2>Подача на объект</h2>
                 <p>Подача — по Минску и Минской области. Время в пути не входит в оплачиваемые часы работы.</p>
                 <div class="form-grid">
-                    <div class="field">
+                    <div class="field" id="checkoutDeliveryDateField">
                         <label for="checkoutDeliveryDate">Дата подачи <span class="req">*</span></label>
                         <input type="date" id="checkoutDeliveryDate" data-datepicker required>
                     </div>
-                    <div class="field">
+                    <div class="field" id="checkoutDeliveryTimeField">
                         <label for="checkoutDeliveryTime">Время подачи <span class="req">*</span></label>
-                        <input type="time" id="checkoutDeliveryTime" value="08:30" required>
+                        <select id="checkoutDeliveryTime" required>
+                            <option value="08:00">08:00</option>
+                            <option value="08:30" selected>08:30</option>
+                            <option value="09:00">09:00</option>
+                            <option value="09:30">09:30</option>
+                            <option value="10:00">10:00</option>
+                            <option value="10:30">10:30</option>
+                            <option value="11:00">11:00</option>
+                            <option value="11:30">11:30</option>
+                            <option value="12:00">12:00</option>
+                        </select>
+                        <p class="field-note">Для смены подача — с 08:00 до 12:00.</p>
                     </div>
+                    <p class="field-note field-full" id="checkoutHourlyDeliveryNote" hidden>
+                        При почасовой аренде подача совпадает со временем начала работ.
+                    </p>
                     <div class="field field-full">
                         <label for="checkoutAddress">Адрес объекта <span class="req">*</span></label>
                         <input type="text" id="checkoutAddress" minlength="5" maxlength="255" placeholder="г. Минск, пр-т Победителей, 84" required>
@@ -101,6 +115,9 @@
         const list = document.getElementById('checkoutItems');
         const deliveryDateInput = document.getElementById('checkoutDeliveryDate');
         const deliveryTimeInput = document.getElementById('checkoutDeliveryTime');
+        const deliveryDateField = document.getElementById('checkoutDeliveryDateField');
+        const deliveryTimeField = document.getElementById('checkoutDeliveryTimeField');
+        const hourlyDeliveryNote = document.getElementById('checkoutHourlyDeliveryNote');
         const submitButton = document.getElementById('checkoutSubmit');
         const authNote = document.getElementById('checkoutAuthNote');
 
@@ -195,6 +212,24 @@
                 start_time: '10:00',
                 hours_count: 4
             };
+        }
+
+        function isAllHourly() {
+            const items = STA.cart.read();
+            if (!items.length) return false;
+            return items.every(item => {
+                const schedule = schedules.get(Number(item.id));
+                return schedule && schedule.mode === 'HOURLY';
+            });
+        }
+
+        function syncDeliveryFields() {
+            const allHourly = isAllHourly();
+            deliveryDateField.hidden = allHourly;
+            deliveryTimeField.hidden = allHourly;
+            deliveryDateInput.required = !allHourly;
+            deliveryTimeInput.required = !allHourly;
+            hourlyDeliveryNote.hidden = !allHourly;
         }
 
         function minutesOf(timeValue) {
@@ -352,17 +387,32 @@
                 const hoursField = makeField('Количество часов', 'itemHours-' + item.id);
                 const hoursSelect = document.createElement('select');
                 hoursSelect.id = 'itemHours-' + item.id;
-                for (let hours = 2; hours <= 12; hours += 1) {
-                    const option = document.createElement('option');
-                    option.value = String(hours);
-                    option.textContent = hours + ' ч';
-                    hoursSelect.appendChild(option);
-                }
-                hoursSelect.value = String(schedule.hours_count);
                 hoursField.appendChild(hoursSelect);
+
+                function fillHoursOptions(preferred) {
+                    const limit = hoursLimit(timeSelect.value);
+                    const previous = preferred !== undefined
+                        ? Number(preferred)
+                        : (Number(hoursSelect.value) || 2);
+                    const chosen = Math.min(Math.max(2, previous), limit);
+
+                    const fragment = document.createDocumentFragment();
+                    for (let hours = 2; hours <= limit; hours += 1) {
+                        const option = document.createElement('option');
+                        option.value = String(hours);
+                        option.textContent = hours + ' ч';
+                        fragment.appendChild(option);
+                    }
+                    hoursSelect.replaceChildren(fragment);
+                    hoursSelect.value = String(chosen);
+                    return chosen;
+                }
+
+                fillHoursOptions(schedule.hours_count);
 
                 schedule.startInput = startDateInput;
                 schedule.endInput = endDateInput;
+                schedule.timeInput = timeSelect;
 
                 grid.append(startField, endField, timeField, hoursField);
 
@@ -395,6 +445,7 @@
                     }
                     setDateMin(endDateInput, startDateInput.value || isoDate(startOfToday()));
                     refresh();
+                    syncDeliveryFields();
                 }
 
                 function refresh() {
@@ -402,12 +453,8 @@
                     schedule.end_date = endDateInput.value;
                     schedule.start_time = timeSelect.value;
 
-                    const maxHours = hoursLimit(timeSelect.value);
                     const previousHours = Number(hoursSelect.value) || 2;
-                    const hours = clampHours(timeSelect.value, previousHours);
-                    if (hours !== previousHours) {
-                        hoursSelect.value = String(hours);
-                    }
+                    const hours = fillHoursOptions(previousHours);
                     schedule.hours_count = hours;
 
                     const result = costFor(item, schedule);
@@ -501,6 +548,7 @@
             document.getElementById('checkoutItemsNote').textContent = items.length
                 ? 'Для каждой машины выберите режим и время. Почасовка — от 2 до 12 часов в пределах одного дня, с 08:00 до 20:00.'
                 : 'В заявке пока нет позиций.';
+            syncDeliveryFields();
             renderSummary();
         }
 
@@ -581,17 +629,27 @@
         function collectCustomErrors() {
             const errors = [];
             const today = isoDate(startOfToday());
+            const now = new Date();
+            const nowMinutes = now.getHours() * 60 + now.getMinutes();
             const deliveryDate = deliveryDateInput.value;
             const deliveryTime = deliveryTimeInput.value;
+            const allHourly = isAllHourly();
 
-            if (deliveryDate) {
-                if (deliveryDate < today) {
-                    errors.push({ input: deliveryDateInput, message: 'Дата подачи не может быть в прошлом' });
-                } else if (deliveryDate === today && deliveryTime) {
-                    const now = new Date();
-                    const nowMinutes = now.getHours() * 60 + now.getMinutes();
-                    if (minutesOf(deliveryTime) <= nowMinutes) {
-                        errors.push({ input: deliveryTimeInput, message: 'Время подачи уже прошло' });
+            if (!allHourly) {
+                if (deliveryTime && (deliveryTime < '08:00' || deliveryTime > '12:00')) {
+                    errors.push({
+                        input: deliveryTimeInput,
+                        message: 'Время подачи для смены — с 08:00 до 12:00'
+                    });
+                }
+
+                if (deliveryDate) {
+                    if (deliveryDate < today) {
+                        errors.push({ input: deliveryDateInput, message: 'Дата подачи не может быть в прошлом' });
+                    } else if (deliveryDate === today && deliveryTime) {
+                        if (minutesOf(deliveryTime) <= nowMinutes) {
+                            errors.push({ input: deliveryTimeInput, message: 'Время подачи уже прошло' });
+                        }
                     }
                 }
             }
@@ -616,6 +674,15 @@
                     }
                 }
 
+                if (schedule.mode === 'HOURLY' && start === today && schedule.start_time) {
+                    if (minutesOf(schedule.start_time) <= nowMinutes) {
+                        errors.push({
+                            input: schedule.timeInput,
+                            message: 'Время начала для «' + name + '» уже прошло'
+                        });
+                    }
+                }
+
                 if (schedule.mode === 'SHIFT' && start && end && end < start) {
                     errors.push({
                         input: schedule.endInput,
@@ -624,7 +691,7 @@
                 }
             });
 
-            if (deliveryDate && earliestStart) {
+            if (!allHourly && deliveryDate && earliestStart) {
                 if (deliveryDate > earliestStart) {
                     errors.push({ input: deliveryDateInput, message: 'Подача не может быть позже начала аренды' });
                 } else {
@@ -708,16 +775,27 @@
                 }
             }
 
-            if (!deliveryDateInput.value) {
-                showToast('Укажите дату подачи', 'error');
-                return;
+            const allHourlyOrder = payloadItems.every(item => item.rental_mode === 'HOURLY');
+            let deliveryDatetime = '';
+
+            if (allHourlyOrder) {
+                deliveryDatetime = payloadItems.reduce((earliest, item) => {
+                    const moment = `${item.start_date}T${item.start_time}:00`;
+                    return !earliest || moment < earliest ? moment : earliest;
+                }, '');
+            } else {
+                if (!deliveryDateInput.value) {
+                    showToast('Укажите дату подачи', 'error');
+                    return;
+                }
+                deliveryDatetime = `${deliveryDateInput.value}T${deliveryTimeInput.value}:00`;
             }
 
             const payload = {
                 site_address: document.getElementById('checkoutAddress').value.trim(),
                 contact_name: document.getElementById('checkoutContactName').value.trim(),
                 contact_phone: document.getElementById('checkoutContactPhone').value.trim(),
-                delivery_datetime: `${deliveryDateInput.value}T${document.getElementById('checkoutDeliveryTime').value}:00`,
+                delivery_datetime: deliveryDatetime,
                 customer_notes: document.getElementById('checkoutNotes').value.trim() || null,
                 items: payloadItems
             };

@@ -9,6 +9,8 @@
     const form = document.getElementById('bookingForm');
     const startInput = document.getElementById('modalStartDate');
     const endInput = document.getElementById('modalEndDate');
+    const deliveryTimeInput = document.getElementById('modalDeliveryTime');
+    const deliveryTimeField = document.getElementById('modalDeliveryTimeField');
 
     if (window.STA && window.STA.datepicker) {
         window.STA.datepicker.attach(startInput);
@@ -42,7 +44,32 @@
         }
     };
 
-    (function initHourlyOptions() {
+    function minutesOf(timeValue) {
+        const parts = String(timeValue || '10:00').split(':');
+        return Number(parts[0]) * 60 + Number(parts[1]);
+    }
+
+    function hoursLimit(startTime) {
+        return Math.min(12, Math.max(2, Math.floor((20 * 60 - minutesOf(startTime)) / 60)));
+    }
+
+    function renderHourOptions(preferred) {
+        const limit = hoursLimit(startTimeSelect.value);
+        const previous = preferred !== undefined ? Number(preferred) : (Number(hoursSelect.value) || 2);
+        const chosen = Math.min(Math.max(2, previous), limit);
+
+        const fragment = document.createDocumentFragment();
+        for (let hours = 2; hours <= limit; hours += 1) {
+            const option = document.createElement('option');
+            option.value = String(hours);
+            option.textContent = hours + ' ч';
+            fragment.appendChild(option);
+        }
+        hoursSelect.replaceChildren(fragment);
+        hoursSelect.value = String(chosen);
+    }
+
+    function renderStartTimeOptions() {
         for (let hour = 8; hour <= 18; hour += 1) {
             const option = document.createElement('option');
             option.value = String(hour).padStart(2, '0') + ':00';
@@ -50,15 +77,15 @@
             startTimeSelect.appendChild(option);
         }
         startTimeSelect.value = '10:00';
+        renderHourOptions(4);
+    }
 
-        for (let hours = 2; hours <= 12; hours += 1) {
-            const option = document.createElement('option');
-            option.value = String(hours);
-            option.textContent = hours + ' ч';
-            hoursSelect.appendChild(option);
-        }
-        hoursSelect.value = '4';
-    })();
+    renderStartTimeOptions();
+
+    startTimeSelect.addEventListener('change', () => {
+        renderHourOptions();
+        recalculateEstimate();
+    });
 
     function setRentalMode(mode) {
         rentalModeInput.value = mode;
@@ -76,12 +103,18 @@
         startTimeSelect.required = isHourly;
         document.getElementById('modalHoursField').hidden = !isHourly;
         hoursSelect.required = isHourly;
+        deliveryTimeField.hidden = isHourly;
+        deliveryTimeInput.required = !isHourly;
         document.getElementById('modalStartDateLabel').innerHTML = isHourly
             ? 'Дата работы <span class="req">*</span>'
             : 'Дата начала <span class="req">*</span>';
         document.getElementById('modalModeNote').textContent = isHourly
-            ? 'По часам: от 2 до 12 часов в пределах одного дня. Работа — с 08:00 до 20:00, подача оплачивается отдельно.'
-            : 'Смена — 8 часов работы на объекте. Для нескольких дней укажите дату окончания.';
+            ? 'По часам: от 2 до 12 часов в пределах одного дня. Работа — с 08:00 до 20:00, подача — ко времени начала.'
+            : 'Смена — 8 часов работы на объекте. Подача — с 08:00 до 12:00.';
+
+        if (isHourly) {
+            renderHourOptions();
+        }
 
         if (isHourly) {
             const startDate = startInput.value;
@@ -250,12 +283,13 @@
     async function submitBooking(event) {
         event.preventDefault();
 
+        const isHourlyMode = rentalModeInput.value === 'HOURLY';
         const deliveryDateForCheck = startInput.value;
-        const deliveryTimeForCheck = document.getElementById('modalDeliveryTime').value;
+        const deliveryTimeForCheck = isHourlyMode ? startTimeSelect.value : deliveryTimeInput.value;
         const customErrors = [];
 
         if (
-            rentalModeInput.value === 'SHIFT'
+            !isHourlyMode
             && startInput.value
             && endInput.value
             && endInput.value < startInput.value
@@ -266,12 +300,22 @@
             });
         }
 
+        if (!isHourlyMode && deliveryTimeInput.value
+            && (deliveryTimeInput.value < '08:00' || deliveryTimeInput.value > '12:00')) {
+            customErrors.push({
+                input: deliveryTimeInput,
+                message: 'Время подачи для смены — с 08:00 до 12:00'
+            });
+        }
+
         if (deliveryDateForCheck && deliveryTimeForCheck) {
             const deliveryMoment = new Date(`${deliveryDateForCheck}T${deliveryTimeForCheck}:00`);
             if (deliveryMoment < new Date()) {
                 customErrors.push({
-                    input: startInput,
-                    message: 'Дата и время подачи не могут быть в прошлом'
+                    input: isHourlyMode ? startTimeSelect : deliveryTimeInput,
+                    message: isHourlyMode
+                        ? 'Время начала не может быть в прошлом'
+                        : 'Дата и время подачи не могут быть в прошлом'
                 });
             }
         }
@@ -314,11 +358,13 @@
             item.end_date = endDate;
         }
 
+        const effectiveDeliveryTime = rentalMode === 'HOURLY' ? startTime : deliveryTime;
+
         const payload = {
             site_address: siteAddress,
             contact_name: contactName,
             contact_phone: contactPhone,
-            delivery_datetime: `${startDate}T${deliveryTime}:00`,
+            delivery_datetime: `${startDate}T${effectiveDeliveryTime}:00`,
             customer_notes: withoutOp ? 'Заявка с арендой без машиниста (удостоверение прикреплено)' : 'Аренда с экипажем компании',
             items: [item]
         };

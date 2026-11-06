@@ -4190,6 +4190,10 @@ html.dialog-open {
 }
 
 .checkout-item-schedule {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
     margin: 12px 0 0 86px;
 }
 
