@@ -337,6 +337,108 @@
     }
 
     /* ------------------------------------------------------------------ */
+    /* Catalog dropdown                                                   */
+    /* ------------------------------------------------------------------ */
+
+    let closeCatalogMenu = function () {};
+
+    function fillCatalogCounts() {
+        const slots = document.querySelectorAll('[data-catalog-count]');
+        if (!slots.length || !window.fetch) {
+            return;
+        }
+
+        fetch('/api/v1/categories')
+            .then(function (response) {
+                return response.ok ? response.json() : [];
+            })
+            .then(function (categories) {
+                const counts = {};
+                categories.forEach(function (category) {
+                    counts[category.slug] = Number(category.equipment_count) || 0;
+                });
+                slots.forEach(function (slot) {
+                    const count = counts[slot.dataset.catalogCount];
+                    if (typeof count !== 'number') {
+                        return;
+                    }
+                    slot.textContent = count + ' ' + getPluralWord(count, 'модель', 'модели', 'моделей');
+                });
+            })
+            .catch(function () {});
+    }
+
+    function initCatalogMenu() {
+        const toggle = document.querySelector('[data-catalog-toggle]');
+        const panel = document.getElementById('catalog-panel');
+        const backdrop = document.getElementById('catalog-backdrop');
+        if (!toggle || !panel) {
+            return;
+        }
+
+        function setOpen(open) {
+            panel.hidden = !open;
+            toggle.classList.toggle('is-open', open);
+            toggle.setAttribute('aria-expanded', String(open));
+            if (backdrop) {
+                backdrop.hidden = !open;
+            }
+        }
+
+        closeCatalogMenu = function () {
+            setOpen(false);
+        };
+
+        toggle.addEventListener('click', function (event) {
+            event.stopPropagation();
+            setOpen(panel.hidden);
+        });
+
+        panel.addEventListener('click', function (event) {
+            if (event.target.closest('a')) {
+                setOpen(false);
+            }
+        });
+
+        if (backdrop) {
+            backdrop.addEventListener('click', function () {
+                setOpen(false);
+            });
+        }
+
+        document.addEventListener('click', function (event) {
+            if (panel.hidden) {
+                return;
+            }
+            if (panel.contains(event.target) || toggle.contains(event.target)) {
+                return;
+            }
+            setOpen(false);
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !panel.hidden) {
+                setOpen(false);
+                toggle.focus();
+            }
+        });
+
+        const desktop = window.matchMedia('(min-width: 761px)');
+        const onDesktopChange = function (event) {
+            if (!event.matches) {
+                setOpen(false);
+            }
+        };
+        if (desktop.addEventListener) {
+            desktop.addEventListener('change', onDesktopChange);
+        } else {
+            desktop.addListener(onDesktopChange);
+        }
+
+        fillCatalogCounts();
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Menu dialog                                                        */
     /* ------------------------------------------------------------------ */
 
@@ -347,97 +449,19 @@
             return;
         }
 
-        let openedByHover = false;
-        let lastCloseAt = 0;
-        let hoverTimer = 0;
-        let hoverCloseTimer = 0;
-        const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-        const desktopMenu = window.matchMedia('(min-width: 761px)');
-
         function setScrollLock(locked) {
             document.documentElement.classList.toggle('dialog-open', locked);
         }
 
-        function openMenu(byHover) {
+        openButton.addEventListener('click', function () {
             if (dialog.open) {
                 return;
             }
-            openedByHover = Boolean(byHover);
+            closeCatalogMenu();
             openButton.setAttribute('aria-expanded', 'true');
             dialog.showModal();
             setScrollLock(true);
-        }
-
-        function clearHoverClose() {
-            window.clearTimeout(hoverCloseTimer);
-            hoverCloseTimer = 0;
-        }
-
-        function pointInside(element, event) {
-            if (!element) {
-                return false;
-            }
-            const rect = element.getBoundingClientRect();
-            return event.clientX >= rect.left && event.clientX <= rect.right
-                && event.clientY >= rect.top && event.clientY <= rect.bottom;
-        }
-
-        function closeOnLeave() {
-            clearHoverClose();
-            if (dialog.open && openedByHover && desktopMenu.matches) {
-                dialog.close();
-            }
-        }
-
-        function scheduleHoverClose(event) {
-            if (!dialog.open || !openedByHover || !desktopMenu.matches) {
-                return;
-            }
-            if (event.pointerType && event.pointerType !== 'mouse') {
-                return;
-            }
-            if (pointInside(dialog, event) || pointInside(openButton, event)) {
-                clearHoverClose();
-                return;
-            }
-            if (hoverCloseTimer) {
-                return;
-            }
-            hoverCloseTimer = window.setTimeout(closeOnLeave, 220);
-        }
-
-        document.addEventListener('pointermove', scheduleHoverClose, { passive: true });
-        document.documentElement.addEventListener('pointerleave', function (event) {
-            if (!dialog.open || !openedByHover || !desktopMenu.matches) {
-                return;
-            }
-            if (event.pointerType && event.pointerType !== 'mouse') {
-                return;
-            }
-            window.clearTimeout(hoverCloseTimer);
-            hoverCloseTimer = window.setTimeout(closeOnLeave, 220);
         });
-
-        openButton.addEventListener('click', function () {
-            openMenu(false);
-        });
-
-        if (canHover) {
-            openButton.addEventListener('mouseenter', function () {
-                if (dialog.open) {
-                    return;
-                }
-                window.clearTimeout(hoverTimer);
-                hoverTimer = window.setTimeout(function () {
-                    if (!dialog.open && performance.now() - lastCloseAt > 450) {
-                        openMenu(true);
-                    }
-                }, 120);
-            });
-            openButton.addEventListener('mouseleave', function () {
-                window.clearTimeout(hoverTimer);
-            });
-        }
 
         dialog.addEventListener('click', function (event) {
             if (event.target === dialog) {
@@ -445,18 +469,16 @@
             }
         });
 
-        dialog.querySelectorAll('[data-menu-close], .menu-link, .menu-secondary a').forEach(function (link) {
+        dialog.querySelectorAll('[data-menu-close], .menu-link, .menu-sub a, .menu-secondary a').forEach(function (link) {
             link.addEventListener('click', function () {
                 dialog.close();
             });
         });
 
         dialog.addEventListener('close', function () {
-            lastCloseAt = performance.now();
-            openedByHover = false;
-            clearHoverClose();
             openButton.setAttribute('aria-expanded', 'false');
             setScrollLock(false);
+            openButton.focus();
         });
     }
 
@@ -496,6 +518,7 @@
     /* ------------------------------------------------------------------ */
 
     document.addEventListener('DOMContentLoaded', function () {
+        initCatalogMenu();
         initMenuDialog();
         initPhoneDialog();
         updateAuthUI();

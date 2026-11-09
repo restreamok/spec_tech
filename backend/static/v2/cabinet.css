@@ -42,11 +42,9 @@
     border: 1px solid var(--line-strong);
     background: #fff;
     color: var(--ink-soft);
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-family: var(--font-sans);
+    font-size: 13px;
     font-weight: 500;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
     white-space: nowrap;
 }
 
@@ -94,10 +92,9 @@
     height: 44px;
     background: var(--ink);
     color: #fff;
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 500;
-    letter-spacing: 0.04em;
 }
 
 .cab-profile-main {
@@ -122,10 +119,8 @@
     padding: 2px 7px;
     border: 1px solid var(--line-strong);
     color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-family: var(--font-sans);
+    font-size: 13px;
     white-space: nowrap;
 }
 
@@ -158,12 +153,10 @@
 .cab-stat span {
     display: block;
     color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-family: var(--font-sans);
+    font-size: 13px;
     font-weight: 400;
-    letter-spacing: 0.07em;
     line-height: 1.3;
-    text-transform: uppercase;
 }
 
 .cab-stat strong {
@@ -234,8 +227,8 @@
     padding: 0 6px;
     border: 1px solid var(--line-strong);
     color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-family: var(--font-sans);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
 }
 
@@ -319,12 +312,10 @@
     border: 1px solid var(--line-strong);
     background: var(--surface);
     color: var(--ink-soft);
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-family: var(--font-sans);
+    font-size: 12px;
     font-weight: 500;
-    letter-spacing: 0.04em;
     line-height: 1.5;
-    text-transform: uppercase;
     white-space: nowrap;
 }
 
@@ -359,14 +350,14 @@
     gap: 4px 16px;
     margin-top: 8px;
     color: var(--muted);
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.5;
 }
 
 .cab-order-meta .num {
     color: var(--ink-soft);
-    font-family: var(--font-mono);
-    font-size: 12px;
+    font-family: var(--font-sans);
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
 }
 
@@ -433,14 +424,14 @@
 
 .cab-vat {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 1.4;
     white-space: nowrap;
 }
 
 .cab-order-side .btn {
     margin-top: 10px;
-    font-size: 13.5px;
+    font-size: 13px;
 }
 
 /* ---------------------------------------------------------------- детали */
@@ -456,7 +447,7 @@
     min-height: 46px;
     padding: 0 20px;
     color: var(--ink-soft);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     list-style: none;
     cursor: pointer;
@@ -495,11 +486,9 @@
 
 .cab-kv dt {
     color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.06em;
+    font-family: var(--font-sans);
+    font-size: 13px;
     line-height: 1.4;
-    text-transform: uppercase;
 }
 
 .cab-kv dd {
@@ -519,10 +508,8 @@
     padding-bottom: 8px;
     border-bottom: 1px solid var(--line-strong);
     color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-family: var(--font-sans);
+    font-size: 13px;
 }
 
 .cab-item {
@@ -558,18 +545,18 @@
     align-items: center;
     gap: 6px 8px;
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
 }
 
 .cab-item-doc .cab-badge {
-    font-size: 10px;
+    font-size: 12px;
     padding: 2px 6px;
 }
 
 .cab-item-dates {
     color: var(--ink-soft);
-    font-family: var(--font-mono);
-    font-size: 12.5px;
+    font-family: var(--font-sans);
+    font-size: 13px;
     line-height: 1.55;
     font-variant-numeric: tabular-nums;
 }
@@ -578,7 +565,7 @@
     display: block;
     color: var(--muted);
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: 13px;
 }
 
 .cab-item-price {
@@ -609,13 +596,13 @@
 }
 
 .cab-docs-head b {
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
 }
 
 .cab-docs-head span {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
 }
 
 .cab-docs-actions {
@@ -632,7 +619,7 @@
 
 .cab-docs-empty {
     color: var(--muted);
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.5;
 }
 
@@ -646,7 +633,7 @@
     padding-top: 14px;
     border-top: 1px solid var(--line);
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 1.5;
 }
 
@@ -685,11 +672,9 @@
     gap: 8px;
     margin: 0 0 6px;
     color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.08em;
+    font-family: var(--font-sans);
+    font-size: 13px;
     line-height: 1.4;
-    text-transform: uppercase;
 }
 
 .cab-kicker .dot {
@@ -746,8 +731,8 @@
     margin-top: 1px;
     background: var(--ink);
     color: #fff;
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-family: var(--font-sans);
+    font-size: 13px;
 }
 
 .cab-task.is-danger .cab-task-num {
@@ -770,7 +755,7 @@
     display: block;
     margin-top: 2px;
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 1.45;
 }
 
@@ -799,8 +784,8 @@
     height: 24px;
     border: 1px solid var(--line-strong);
     color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-family: var(--font-sans);
+    font-size: 13px;
 }
 
 .cab-side-empty b {
@@ -825,7 +810,7 @@
 
 .cab-phone {
     display: block;
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: 17px;
     font-weight: 500;
     letter-spacing: -0.02em;
@@ -835,7 +820,7 @@
 .cab-help p {
     margin: 6px 0 0;
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 1.5;
 }
 
@@ -922,7 +907,7 @@
 
 .cab-panel .data-table th {
     padding: 10px 8px;
-    font-size: 10px;
+    font-size: 12px;
 }
 
 .cab-panel .data-table td {
@@ -976,7 +961,7 @@
     border-left: 3px solid var(--yellow);
     background: var(--surface);
     color: var(--ink-soft);
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.55;
 }
 
@@ -998,7 +983,7 @@
 .cab-panel-text {
     margin: 14px 0 0;
     color: var(--ink-soft);
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.6;
 }
 
@@ -1006,7 +991,7 @@
     margin: 14px 0 0;
     padding-left: 18px;
     color: var(--ink-soft);
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.55;
 }
 
@@ -1141,7 +1126,7 @@
     .cab-item-dates {
         grid-column: 1;
         grid-row: 2;
-        font-size: 12px;
+        font-size: 13px;
     }
 
     .cab-item-price {
@@ -1181,12 +1166,10 @@
     .cab-panel .data-table td:first-child {
         min-width: 0;
         color: var(--muted);
-        font-family: var(--font-mono);
-        font-size: 10px;
+        font-family: var(--font-sans);
+        font-size: 13px;
         font-weight: 400;
-        letter-spacing: 0.06em;
         line-height: 1.4;
-        text-transform: uppercase;
     }
 
     .cab-panel .data-table td + td {
