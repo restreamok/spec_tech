@@ -135,12 +135,20 @@
         <div class="panel-head">
             <div>
                 <h2>Реестр парка и статусы доступности</h2>
-                <p>Перевод в MAINTENANCE блокирует онлайн-бронирование в каталоге</p>
+                <p>Добавляйте технику, редактируйте тарифы и управляйте категориями. Перевод в MAINTENANCE блокирует онлайн-бронирование.</p>
+            </div>
+            <div class="ws-actions" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" onclick="openEquipmentModal()" class="btn btn-dark">+ Добавить технику</button>
+                <button type="button" onclick="openCategoriesModal()" class="btn btn-outline">Категории</button>
+                <label for="fleetShowArchived" class="muted" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                    <input type="checkbox" id="fleetShowArchived" onchange="loadFleetTable()">
+                    Показать архив
+                </label>
             </div>
         </div>
 
         <div class="table-scroll">
-            <table class="data-table" style="min-width:820px;">
+            <table class="data-table" style="min-width:980px;">
                 <thead>
                     <tr>
                         <th>Машина / Модель</th>
@@ -360,6 +368,181 @@
     </div>
 </div>
 
+<div id="equipmentModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="equipmentModalTitle">
+    <div class="modal-panel is-wide">
+        <div class="modal-head">
+            <div>
+                <p>Автопарк</p>
+                <h2 id="equipmentModalTitle">Добавление техники</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeEquipmentModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <form id="equipmentForm" class="modal-form" onsubmit="submitEquipment(event)">
+            <div class="modal-body">
+                <input type="hidden" id="equipFormId">
+                <p class="field-note text-danger" id="equipFormError" hidden></p>
+
+                <div class="form-grid">
+                    <div class="field field-full">
+                        <label for="equipName">Название / модель <span class="req">*</span></label>
+                        <input type="text" id="equipName" required minlength="2" maxlength="255" placeholder="Гусеничный экскаватор CAT 320 GC">
+                    </div>
+                    <div class="field">
+                        <label for="equipCategory">Категория <span class="req">*</span></label>
+                        <select id="equipCategory" required>
+                            <option value="">Загрузка категорий...</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="equipStatus">Статус</label>
+                        <select id="equipStatus">
+                            <option value="AVAILABLE">В строю</option>
+                            <option value="MAINTENANCE">На ТО / ремонте</option>
+                            <option value="ARCHIVED">Архив</option>
+                        </select>
+                    </div>
+                    <div class="field field-full">
+                        <label for="equipDescription">Описание <span class="req">*</span></label>
+                        <textarea id="equipDescription" rows="3" required minlength="5" placeholder="Назначение, класс машины, особенности эксплуатации"></textarea>
+                    </div>
+                </div>
+
+                <div class="form-grid form-grid-3">
+                    <div class="field">
+                        <label for="equipPriceShift">Цена за смену, BYN <span class="req">*</span></label>
+                        <input type="number" step="0.01" min="0.01" id="equipPriceShift" required placeholder="1000.00">
+                    </div>
+                    <div class="field">
+                        <label for="equipPriceHour">Цена за час, BYN <span class="req">*</span></label>
+                        <input type="number" step="0.01" min="0.01" id="equipPriceHour" required placeholder="150.00">
+                    </div>
+                    <div class="field">
+                        <label for="equipOvertimeRate">Переработка за час, BYN</label>
+                        <input type="number" step="0.01" min="0.01" id="equipOvertimeRate" placeholder="180.00">
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="equipDeliveryType">Тип доставки</label>
+                        <select id="equipDeliveryType">
+                            <option value="SELF_PROPELLED">Своим ходом</option>
+                            <option value="LOWBOY_TRAILER">Трал / низкорамник</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="equipDeliveryPrice">Стоимость доставки, BYN</label>
+                        <input type="number" step="0.01" min="0" id="equipDeliveryPrice" placeholder="0.00">
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Оператор и допуски</p>
+                    <div class="checkbox-row">
+                        <label><input type="checkbox" id="equipHasOperator" checked> Предоставляем оператора</label>
+                    </div>
+                    <div class="checkbox-row">
+                        <label><input type="checkbox" id="equipAllowWithoutOperator"> Разрешаем аренду без оператора</label>
+                    </div>
+                    <div class="field" style="margin-top:12px;">
+                        <label for="equipOperatorDoc">Требуемое удостоверение / допуск</label>
+                        <input type="text" id="equipOperatorDoc" maxlength="255" placeholder="Удостоверение машиниста 6 разряда">
+                    </div>
+                </div>
+
+                <div class="field" style="margin-top:14px;">
+                    <label for="equipSpecifications">Технические характеристики (JSON)</label>
+                    <textarea id="equipSpecifications" rows="4" placeholder='{"weight_kg": 20000, "bucket_m3": 1.2}'></textarea>
+                    <p class="field-note">Объект «ключ — значение». Пустое поле означает отсутствие характеристик.</p>
+                </div>
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Фотография техники</p>
+                    <div class="field">
+                        <label for="equipPhoto">Загрузить фото (.jpg, .png, .webp, до 10 МБ)</label>
+                        <input type="file" id="equipPhoto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onchange="previewEquipmentPhoto(this)">
+                        <p class="field-note" id="equipPhotoNote" hidden></p>
+                        <img id="equipPhotoPreview" alt="Предпросмотр фотографии техники" hidden style="margin-top:10px; max-width:220px; max-height:150px; border:1px solid #ddd; border-radius:6px; object-fit:cover;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" onclick="closeEquipmentModal()" class="btn btn-outline">Отмена</button>
+                <button type="submit" class="btn btn-yellow" id="equipSubmitBtn">Сохранить технику</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="categoriesModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="categoriesModalTitle">
+    <div class="modal-panel is-wide">
+        <div class="modal-head">
+            <div>
+                <p>Справочник</p>
+                <h2 id="categoriesModalTitle">Категории техники</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeCategoriesModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="modal-body">
+            <p class="field-note text-danger" id="categoryFormError" hidden></p>
+
+            <div class="table-scroll">
+                <table class="data-table" style="min-width:0;">
+                    <thead>
+                        <tr>
+                            <th>Название</th>
+                            <th>Slug</th>
+                            <th>Техника</th>
+                            <th style="text-align:right;">Действие</th>
+                        </tr>
+                    </thead>
+                    <tbody id="categoriesTableBody">
+                        <tr><td colspan="4" class="muted">Загрузка категорий...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <form id="categoryForm" class="modal-form" onsubmit="submitCategory(event)" style="margin-top:18px;">
+                <input type="hidden" id="categoryFormId">
+                <p class="field-label" id="categoryFormTitle" style="margin-bottom:10px;">Новая категория</p>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="categoryName">Название <span class="req">*</span></label>
+                        <input type="text" id="categoryName" required minlength="2" maxlength="100" placeholder="Мини-погрузчики" oninput="autoFillCategorySlug()">
+                    </div>
+                    <div class="field">
+                        <label for="categorySlug">Slug <span class="req">*</span></label>
+                        <input type="text" id="categorySlug" required minlength="2" maxlength="100" pattern="[a-z0-9\-]+" placeholder="mini-loaders">
+                    </div>
+                    <div class="field field-full">
+                        <label for="categoryDescription">Описание</label>
+                        <textarea id="categoryDescription" rows="2" placeholder="Короткое описание категории"></textarea>
+                    </div>
+                    <div class="field field-full">
+                        <label for="categoryImageUrl">Ссылка на изображение</label>
+                        <input type="text" id="categoryImageUrl" maxlength="500" placeholder="/static/v2/cat-excavator.jpg">
+                    </div>
+                </div>
+                <div class="modal-foot" style="padding:14px 0 0; border-top:1px solid #e6e6e6; margin-top:14px;">
+                    <button type="button" class="btn btn-outline" onclick="resetCategoryForm()">Очистить</button>
+                    <button type="submit" class="btn btn-yellow" id="categorySubmitBtn">Создать категорию</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <div id="maintModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="maintModalTitle">
     <div class="modal-panel is-narrow">
         <div class="modal-head">
@@ -446,6 +629,8 @@
 <script>
     let currentStatusFilter = '';
     let cachedOrders = [];
+    let fleetEquipmentCache = [];
+    let fleetCategoriesCache = [];
 
     function localIsoDate(date) {
         const year = date.getFullYear();
@@ -1200,54 +1385,463 @@
         document.getElementById('bookingDetailModal').classList.add('hidden');
     }
 
-    async function loadFleetTable() {
-        try {
-            const res = await apiFetch('/api/v1/equipment?page_size=50');
-            if (!res.ok) throw new Error('Ошибка загрузки техники');
+    const EQUIPMENT_STATUS_LABELS = {
+        AVAILABLE: 'В строю',
+        MAINTENANCE: 'На ТО / ремонте',
+        ARCHIVED: 'Архив',
+        RENTED: 'В аренде'
+    };
+
+    const EQUIPMENT_STATUS_CLASSES = {
+        AVAILABLE: 'is-ok',
+        MAINTENANCE: 'is-danger',
+        ARCHIVED: 'is-dark',
+        RENTED: 'is-warn'
+    };
+
+    async function parseApiError(response, fallback) {
+        let body = null;
+        try { body = await response.json(); } catch (error) { body = null; }
+        if (body && Array.isArray(body.detail) && body.detail.length) {
+            return body.detail[0].msg || fallback;
+        }
+        return apiErrorMessage(body, fallback);
+    }
+
+    async function fetchEquipmentPage(url) {
+        const items = [];
+        let page = 1;
+        let pages = 1;
+        while (page <= pages && page <= 20) {
+            const res = await apiFetch(`${url}&page=${page}`);
+            if (!res.ok) throw new Error(await parseApiError(res, 'Ошибка загрузки техники'));
             const data = await res.json();
-            const tbody = document.getElementById('fleetTableBody');
+            items.push(...(data.items || []));
+            pages = Number(data.pages) || 1;
+            page += 1;
+        }
+        return items;
+    }
 
-            tbody.innerHTML = data.items.map(eq => {
-                let statusBadge = '';
-                let actionBtn = '';
+    async function loadFleetCategories(force) {
+        if (!force && fleetCategoriesCache.length) return fleetCategoriesCache;
+        const res = await apiFetch('/api/v1/categories');
+        if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось загрузить категории'));
+        fleetCategoriesCache = await res.json();
+        return fleetCategoriesCache;
+    }
 
-                const eqNameRaw = String(eq.name || 'Техника');
-                const eqNameJs = eqNameRaw.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/</g, '\\u003c');
+    async function loadFleetTable() {
+        const tbody = document.getElementById('fleetTableBody');
+        const showArchived = document.getElementById('fleetShowArchived')?.checked;
+        try {
+            const activeItems = await fetchEquipmentPage('/api/v1/equipment?page_size=100');
+            let items = activeItems;
+            if (showArchived) {
+                const archivedItems = await fetchEquipmentPage('/api/v1/equipment?status=ARCHIVED&page_size=100');
+                const seen = new Set(items.map(item => item.id));
+                archivedItems.forEach(item => {
+                    if (!seen.has(item.id)) items.push(item);
+                });
+            }
+
+            fleetEquipmentCache = items;
+            if (!items.length) {
+                tbody.innerHTML = '<tr><td colspan="7" class="muted">В парке пока нет техники. Добавьте первую машину.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = items.map(eq => {
+                const statusLabel = EQUIPMENT_STATUS_LABELS[eq.status] || eq.status;
+                const statusBadge = `<span class="badge ${EQUIPMENT_STATUS_CLASSES[eq.status] || ''}">${escapeHtml(statusLabel)}</span>`;
+                const maintNotes = eq.specifications && eq.specifications.maintenance_notes ? eq.specifications.maintenance_notes : '—';
+
+                const actions = [
+                    `<button type="button" onclick="openEquipmentModal(${eq.id})" class="btn btn-outline is-small">Редактировать</button>`
+                ];
 
                 if (eq.status === 'AVAILABLE') {
-                    statusBadge = '<span class="badge is-ok">В строю</span>';
-                    actionBtn = `
-                        <button type="button" onclick="openMaintModal(${eq.id}, '${eqNameJs}', 'MAINTENANCE')" class="btn btn-outline is-small text-warn">
-                            На ТО / Ремонт
-                        </button>
-                    `;
+                    actions.push(`<button type="button" onclick="openMaintModalById(${eq.id})" class="btn btn-outline is-small text-warn">На ТО</button>`);
+                    actions.push(`<button type="button" onclick="archiveEquipment(${eq.id})" class="btn btn-outline is-small text-danger">В архив</button>`);
                 } else if (eq.status === 'MAINTENANCE') {
-                    statusBadge = '<span class="badge is-danger">На ТО / Ремонте</span>';
-                    actionBtn = `
-                        <button type="button" onclick="setMaintenanceStatus(${eq.id}, 'AVAILABLE')" class="btn is-ok is-small">
-                            Вернуть в строй
-                        </button>
-                    `;
-                } else {
-                    statusBadge = `<span class="badge">${escapeHtml(eq.status)}</span>`;
+                    actions.push(`<button type="button" onclick="setEquipmentStatus(${eq.id}, 'AVAILABLE')" class="btn is-ok is-small">Вернуть в строй</button>`);
+                    actions.push(`<button type="button" onclick="archiveEquipment(${eq.id})" class="btn btn-outline is-small text-danger">В архив</button>`);
+                } else if (eq.status === 'ARCHIVED') {
+                    actions.push(`<button type="button" onclick="setEquipmentStatus(${eq.id}, 'AVAILABLE')" class="btn is-ok is-small">Восстановить</button>`);
                 }
-
-                const maintNotes = eq.specifications && eq.specifications.maintenance_notes ? eq.specifications.maintenance_notes : '—';
 
                 return `
                     <tr>
-                        <td>${escapeHtml(eqNameRaw)}</td>
+                        <td>
+                            <strong>${escapeHtml(eq.name || 'Техника')}</strong>
+                            ${eq.main_image_url ? '<span class="badge is-dark" style="margin-left:6px;">фото</span>' : ''}
+                        </td>
                         <td>${escapeHtml(eq.category ? eq.category.name : '—')}</td>
                         <td>${eq.delivery_type === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом'}</td>
                         <td class="num">${Number(eq.price_per_shift || 0).toFixed(2)} BYN</td>
                         <td>${statusBadge}</td>
                         <td class="muted">${escapeHtml(maintNotes)}</td>
-                        <td class="num">${actionBtn}</td>
+                        <td class="num" style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${actions.join('')}</td>
                     </tr>
                 `;
             }).join('');
         } catch(e) {
             console.error(e);
+            tbody.innerHTML = `<tr><td colspan="7" class="text-danger">${escapeHtml(e.message)}</td></tr>`;
+        }
+    }
+
+    function openMaintModalById(eqId) {
+        const eq = fleetEquipmentCache.find(item => Number(item.id) === Number(eqId));
+        openMaintModal(eqId, eq ? eq.name : 'Техника', 'MAINTENANCE');
+    }
+
+    async function setEquipmentStatus(eqId, targetStatus) {
+        try {
+            const res = await apiFetch(`/api/v1/equipment/${eqId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: targetStatus })
+            });
+            if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось обновить статус'));
+            showToast(targetStatus === 'AVAILABLE' ? 'Техника возвращена в парк' : 'Статус обновлён', 'success');
+            loadFleetTable();
+            refreshDashboard();
+        } catch(e) {
+            showToast(e.message, 'error');
+        }
+    }
+
+    async function archiveEquipment(eqId) {
+        const eq = fleetEquipmentCache.find(item => Number(item.id) === Number(eqId));
+        const name = eq ? eq.name : 'эту технику';
+        if (!window.confirm(`Отправить «${name}» в архив? Машина исчезнет из каталога, история заказов сохранится.`)) {
+            return;
+        }
+        try {
+            const res = await apiFetch(`/api/v1/equipment/${eqId}`, { method: 'DELETE' });
+            if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось архивировать технику'));
+            showToast('Техника отправлена в архив', 'success');
+            loadFleetTable();
+            refreshDashboard();
+        } catch(e) {
+            showToast(e.message, 'error');
+        }
+    }
+
+    function populateEquipmentCategories(selectedId) {
+        const select = document.getElementById('equipCategory');
+        select.innerHTML = '<option value="">Выберите категорию</option>' + fleetCategoriesCache.map(cat =>
+            `<option value="${cat.id}">${escapeHtml(cat.name)}</option>`
+        ).join('');
+        select.value = selectedId ? String(selectedId) : '';
+    }
+
+    async function openEquipmentModal(eqId) {
+        const eq = eqId ? fleetEquipmentCache.find(item => Number(item.id) === Number(eqId)) : null;
+        const form = document.getElementById('equipmentForm');
+        const errorBox = document.getElementById('equipFormError');
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+
+        try {
+            await loadFleetCategories(!fleetCategoriesCache.length);
+        } catch (error) {
+            showToast(error.message, 'error');
+            return;
+        }
+        form.reset();
+        populateEquipmentCategories(eq ? eq.category_id : '');
+
+        const photoPreview = document.getElementById('equipPhotoPreview');
+        photoPreview.hidden = true;
+        photoPreview.removeAttribute('src');
+        document.getElementById('equipPhotoNote').hidden = true;
+
+        document.getElementById('equipFormId').value = eq ? eq.id : '';
+        document.getElementById('equipmentModalTitle').textContent = eq ? `Редактирование: ${eq.name}` : 'Добавление техники';
+        document.getElementById('equipSubmitBtn').textContent = eq ? 'Сохранить изменения' : 'Добавить технику';
+        document.getElementById('equipStatus').value = eq ? eq.status : 'AVAILABLE';
+        document.getElementById('equipHasOperator').checked = eq ? Boolean(eq.has_operator) : true;
+        document.getElementById('equipAllowWithoutOperator').checked = Boolean(eq && eq.allow_without_operator);
+
+        if (eq) {
+            document.getElementById('equipName').value = eq.name || '';
+            document.getElementById('equipDescription').value = eq.description || '';
+            document.getElementById('equipPriceShift').value = eq.price_per_shift != null ? eq.price_per_shift : '';
+            document.getElementById('equipPriceHour').value = eq.price_per_hour != null ? eq.price_per_hour : '';
+            document.getElementById('equipOvertimeRate').value = eq.overtime_hour_rate != null ? eq.overtime_hour_rate : '';
+            document.getElementById('equipDeliveryType').value = eq.delivery_type || 'SELF_PROPELLED';
+            document.getElementById('equipDeliveryPrice').value = eq.delivery_price != null ? eq.delivery_price : 0;
+            document.getElementById('equipOperatorDoc').value = eq.operator_required_doc || '';
+            document.getElementById('equipSpecifications').value = eq.specifications && Object.keys(eq.specifications).length
+                ? JSON.stringify(eq.specifications, null, 2)
+                : '';
+            if (eq.main_image_url) {
+                const note = document.getElementById('equipPhotoNote');
+                note.hidden = false;
+                note.textContent = 'Текущее фото уже загружено. Новый файл заменит главное изображение.';
+            }
+        }
+
+        document.getElementById('equipmentModal').classList.remove('hidden');
+    }
+
+    function closeEquipmentModal() {
+        document.getElementById('equipmentModal').classList.add('hidden');
+    }
+
+    function previewEquipmentPhoto(input) {
+        const preview = document.getElementById('equipPhotoPreview');
+        const file = input.files && input.files[0];
+        if (!file) {
+            preview.hidden = true;
+            preview.removeAttribute('src');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function (event) {
+            preview.src = event.target.result;
+            preview.hidden = false;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    async function submitEquipment(e) {
+        e.preventDefault();
+        const errorBox = document.getElementById('equipFormError');
+        const submitBtn = document.getElementById('equipSubmitBtn');
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+
+        const specsRaw = document.getElementById('equipSpecifications').value.trim();
+        let specifications = {};
+        if (specsRaw) {
+            try {
+                const parsed = JSON.parse(specsRaw);
+                if (parsed === null || Array.isArray(parsed) || typeof parsed !== 'object') {
+                    throw new Error('bad shape');
+                }
+                specifications = parsed;
+            } catch (error) {
+                errorBox.hidden = false;
+                errorBox.textContent = 'Характеристики должны быть JSON-объектом, например {"weight_kg": 20000}.';
+                return;
+            }
+        }
+
+        const categoryId = Number(document.getElementById('equipCategory').value);
+        if (!categoryId) {
+            errorBox.hidden = false;
+            errorBox.textContent = 'Выберите категорию техники.';
+            return;
+        }
+
+        const overtimeRaw = document.getElementById('equipOvertimeRate').value;
+        const payload = {
+            category_id: categoryId,
+            name: document.getElementById('equipName').value.trim(),
+            description: document.getElementById('equipDescription').value.trim(),
+            price_per_shift: Number(document.getElementById('equipPriceShift').value),
+            price_per_hour: Number(document.getElementById('equipPriceHour').value),
+            overtime_hour_rate: overtimeRaw ? Number(overtimeRaw) : null,
+            delivery_type: document.getElementById('equipDeliveryType').value,
+            delivery_price: Number(document.getElementById('equipDeliveryPrice').value || 0),
+            has_operator: document.getElementById('equipHasOperator').checked,
+            allow_without_operator: document.getElementById('equipAllowWithoutOperator').checked,
+            operator_required_doc: document.getElementById('equipOperatorDoc').value.trim() || null,
+            specifications: specifications,
+            status: document.getElementById('equipStatus').value
+        };
+
+        const formId = document.getElementById('equipFormId').value;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Сохраняем...';
+
+        try {
+            const res = await apiFetch(formId ? `/api/v1/equipment/${formId}` : '/api/v1/equipment', {
+                method: formId ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось сохранить технику'));
+            const saved = await res.json();
+
+            const photoInput = document.getElementById('equipPhoto');
+            const file = photoInput.files && photoInput.files[0];
+            let photoWarning = '';
+            if (file) {
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('is_main', 'true');
+                const imageRes = await apiFetch(`/api/v1/equipment/${saved.id}/images`, {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!imageRes.ok) {
+                    photoWarning = await parseApiError(imageRes, 'Техника сохранена, но фото загрузить не удалось');
+                }
+            }
+
+            showToast(formId ? 'Техника обновлена' : 'Техника добавлена в парк', 'success');
+            if (photoWarning) showToast(photoWarning, 'warning');
+            closeEquipmentModal();
+            loadFleetCategories(true).catch(() => {});
+            loadFleetTable();
+            refreshDashboard();
+        } catch (error) {
+            errorBox.hidden = false;
+            errorBox.textContent = error.message;
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = formId ? 'Сохранить изменения' : 'Добавить технику';
+        }
+    }
+
+    function showCategoryError(message) {
+        const box = document.getElementById('categoryFormError');
+        box.hidden = !message;
+        box.textContent = message || '';
+    }
+
+    function renderCategoriesTable() {
+        const tbody = document.getElementById('categoriesTableBody');
+        if (!fleetCategoriesCache.length) {
+            tbody.innerHTML = '<tr><td colspan="4" class="muted">Категорий пока нет.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = fleetCategoriesCache.map(cat => `
+            <tr>
+                <td>${escapeHtml(cat.name)}</td>
+                <td class="mono">${escapeHtml(cat.slug)}</td>
+                <td class="num">${Number(cat.equipment_count || 0)}</td>
+                <td class="num" style="display:flex; gap:6px; justify-content:flex-end;">
+                    <button type="button" onclick="editCategory(${cat.id})" class="btn btn-outline is-small">Изменить</button>
+                    <button type="button" onclick="deleteCategory(${cat.id})" class="btn btn-outline is-small text-danger">Удалить</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function openCategoriesModal() {
+        showCategoryError('');
+        resetCategoryForm();
+        document.getElementById('categoriesTableBody').innerHTML = '<tr><td colspan="4" class="muted">Загрузка категорий...</td></tr>';
+        document.getElementById('categoriesModal').classList.remove('hidden');
+        try {
+            await loadFleetCategories(true);
+            renderCategoriesTable();
+        } catch (error) {
+            document.getElementById('categoriesTableBody').innerHTML = `<tr><td colspan="4" class="text-danger">${escapeHtml(error.message)}</td></tr>`;
+        }
+    }
+
+    function closeCategoriesModal() {
+        document.getElementById('categoriesModal').classList.add('hidden');
+    }
+
+    function resetCategoryForm() {
+        document.getElementById('categoryForm').reset();
+        document.getElementById('categoryFormId').value = '';
+        document.getElementById('categoryFormTitle').textContent = 'Новая категория';
+        document.getElementById('categorySubmitBtn').textContent = 'Создать категорию';
+        showCategoryError('');
+    }
+
+    function editCategory(catId) {
+        const cat = fleetCategoriesCache.find(item => Number(item.id) === Number(catId));
+        if (!cat) return;
+        showCategoryError('');
+        document.getElementById('categoryFormId').value = cat.id;
+        document.getElementById('categoryName').value = cat.name || '';
+        document.getElementById('categorySlug').value = cat.slug || '';
+        document.getElementById('categoryDescription').value = cat.description || '';
+        document.getElementById('categoryImageUrl').value = cat.image_url || '';
+        document.getElementById('categoryFormTitle').textContent = 'Редактирование категории';
+        document.getElementById('categorySubmitBtn').textContent = 'Сохранить категорию';
+        document.getElementById('categoryName').focus();
+    }
+
+    function transliterate(value) {
+        const map = {
+            'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
+            'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+            'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+            'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch', 'ъ': '',
+            'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya'
+        };
+        return String(value).toLowerCase().split('').map(ch => {
+            if (/[a-z0-9]/.test(ch)) return ch;
+            if (ch === ' ' || ch === '_' || ch === '/' || ch === '-') return '-';
+            return map[ch] != null ? map[ch] : '';
+        }).join('').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    }
+
+    function autoFillCategorySlug() {
+        if (document.getElementById('categoryFormId').value) return;
+        const slugInput = document.getElementById('categorySlug');
+        if (!slugInput.value.trim()) {
+            slugInput.value = transliterate(document.getElementById('categoryName').value);
+        }
+    }
+
+    async function submitCategory(e) {
+        e.preventDefault();
+        showCategoryError('');
+        const formId = document.getElementById('categoryFormId').value;
+        const payload = {
+            name: document.getElementById('categoryName').value.trim(),
+            slug: document.getElementById('categorySlug').value.trim(),
+            description: document.getElementById('categoryDescription').value.trim() || null,
+            image_url: document.getElementById('categoryImageUrl').value.trim() || null
+        };
+
+        const submitBtn = document.getElementById('categorySubmitBtn');
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Сохраняем...';
+        try {
+            const res = await apiFetch(formId ? `/api/v1/categories/${formId}` : '/api/v1/categories', {
+                method: formId ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                throw new Error(await parseApiError(res, 'Не удалось сохранить категорию'));
+            }
+            showToast(formId ? 'Категория обновлена' : 'Категория создана', 'success');
+            resetCategoryForm();
+            await loadFleetCategories(true);
+            renderCategoriesTable();
+            loadFleetTable();
+        } catch (error) {
+            showCategoryError(error.message);
+            showToast(error.message, 'error');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = document.getElementById('categoryFormId').value ? 'Сохранить категорию' : 'Создать категорию';
+        }
+    }
+
+    async function deleteCategory(catId) {
+        const cat = fleetCategoriesCache.find(item => Number(item.id) === Number(catId));
+        const name = cat ? cat.name : 'категорию';
+        if (!window.confirm(`Удалить категорию «${name}»? Если в ней есть техника, сервер откажет.`)) {
+            return;
+        }
+        showCategoryError('');
+        try {
+            const res = await apiFetch(`/api/v1/categories/${catId}`, { method: 'DELETE' });
+            if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось удалить категорию'));
+            showToast('Категория удалена', 'success');
+            if (Number(document.getElementById('categoryFormId').value) === Number(catId)) {
+                resetCategoryForm();
+            }
+            await loadFleetCategories(true);
+            renderCategoriesTable();
+            loadFleetTable();
+        } catch (error) {
+            showCategoryError(error.message);
+            showToast(error.message, 'error');
         }
     }
 

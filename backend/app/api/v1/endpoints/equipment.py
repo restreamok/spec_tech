@@ -12,6 +12,7 @@ from app.api.deps import get_db, require_staff
 from app.core.files import safe_upload_filename
 from app.models.category import Category
 from app.models.equipment import DeliveryType, Equipment, EquipmentStatus
+from app.models.order import Order, OrderItem, OrderStatus
 from app.models.user import User
 from app.schemas.equipment import (
     EquipmentCreate,
@@ -266,6 +267,30 @@ async def update_equipment(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Категория с id={equipment_in.category_id} не существует"
+            )
+
+    # Перевод в MAINTENANCE через общий CRUD не должен обходить защиту от
+    # активных заказов (та же логика, что и в admin maintenance endpoint).
+    if (
+        equipment_in.status == EquipmentStatus.MAINTENANCE
+        and equipment.status != EquipmentStatus.MAINTENANCE
+    ):
+        active_orders = await db.scalar(
+            select(func.count())
+            .select_from(OrderItem)
+            .join(Order, OrderItem.order_id == Order.id)
+            .where(
+                OrderItem.equipment_id == equipment.id,
+                Order.status.in_([OrderStatus.APPROVED, OrderStatus.IN_PROGRESS]),
+            )
+        )
+        if active_orders:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Нельзя отправить технику на ТО: по ней есть активные заказы "
+                    f"({active_orders}). Сначала завершите или отмените их."
+                ),
             )
 
     update_data = equipment_in.model_dump(exclude_unset=True)

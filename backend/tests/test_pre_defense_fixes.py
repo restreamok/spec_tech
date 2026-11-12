@@ -112,3 +112,66 @@ def test_verify_phone_redirects_to_email(client):
     response = client.get("/verify-phone", follow_redirects=False)
     assert response.status_code == 303, response.text
     assert response.headers["location"] == "/verify-email"
+
+
+def test_equipment_put_maintenance_blocked_by_active_order(client, auth):
+    order = create_order(client, auth["client1"], equipment_id=2, start_offset_days=30)
+    assert set_status(client, auth["manager"], order["id"], "UNDER_REVIEW").status_code == 200
+    assert set_status(client, auth["manager"], order["id"], "APPROVED").status_code == 200
+
+    response = client.put(
+        "/api/v1/equipment/2",
+        json={"status": "MAINTENANCE"},
+        headers=auth["manager"],
+    )
+    assert response.status_code == 409, response.text
+    assert "активные заказы" in response.json()["detail"]
+
+
+def test_category_delete_blocked_by_archived_equipment(client, auth):
+    category = client.post(
+        "/api/v1/categories",
+        json={"name": "Категория с архивом", "slug": "archived-only"},
+        headers=auth["manager"],
+    )
+    assert category.status_code == 201, category.text
+    category_id = category.json()["id"]
+
+    equipment = client.post(
+        "/api/v1/equipment",
+        json={
+            "category_id": category_id,
+            "name": "Архивная единица",
+            "description": "Техника для проверки удаления категории",
+            "price_per_shift": 100.0,
+            "price_per_hour": 20.0,
+        },
+        headers=auth["manager"],
+    )
+    assert equipment.status_code == 201, equipment.text
+    equipment_id = equipment.json()["id"]
+
+    assert client.delete(
+        f"/api/v1/equipment/{equipment_id}", headers=auth["manager"]
+    ).status_code == 200
+
+    response = client.delete(
+        f"/api/v1/categories/{category_id}", headers=auth["manager"]
+    )
+    assert response.status_code == 400, response.text
+    assert "спецтехника" in response.json()["detail"]
+
+
+def test_category_delete_allowed_when_empty(client, auth):
+    category = client.post(
+        "/api/v1/categories",
+        json={"name": "Пустая категория", "slug": "empty-for-delete"},
+        headers=auth["manager"],
+    )
+    assert category.status_code == 201, category.text
+    category_id = category.json()["id"]
+
+    response = client.delete(
+        f"/api/v1/categories/{category_id}", headers=auth["manager"]
+    )
+    assert response.status_code == 200, response.text
