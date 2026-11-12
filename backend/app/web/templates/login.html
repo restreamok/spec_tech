@@ -17,14 +17,17 @@
         <h1>Вход в кабинет</h1>
         <p>Заявки, документы и статусы аренды — в одном месте. Для юрлиц доступны счёт и закрывающие документы.</p>
 
-        <form class="auth-form" id="loginForm" onsubmit="handleLogin(event)">
+        <form class="auth-form" id="loginForm" onsubmit="handleLogin(event)" novalidate>
             <div class="field">
                 <label for="loginEmail">Email <span class="req">*</span></label>
-                <input type="email" id="loginEmail" required placeholder="name@company.by" autocomplete="username">
+                <input type="email" id="loginEmail" required placeholder="name@company.by" autocomplete="username"
+                       data-error-required="Введите email"
+                       data-error-email="Введите корректный email, например name@company.by">
             </div>
             <div class="field">
                 <label for="loginPassword">Пароль <span class="req">*</span></label>
-                <input type="password" id="loginPassword" required placeholder="••••••••" autocomplete="current-password">
+                <input type="password" id="loginPassword" required placeholder="••••••••" autocomplete="current-password"
+                       data-error-required="Введите пароль">
             </div>
             <button type="submit" class="btn btn-dark btn-block" id="loginSubmitBtn">Войти</button>
         </form>
@@ -52,6 +55,43 @@
 
 {% block scripts %}
 <script>
+    const loginForm = document.getElementById('loginForm');
+    const loginEmailInput = document.getElementById('loginEmail');
+    const loginPasswordInput = document.getElementById('loginPassword');
+    const loginValidation = window.STA && window.STA.formValidation;
+
+    if (loginValidation) {
+        loginValidation.watchForm(loginForm);
+    }
+
+    function setLoginFieldError(input, message) {
+        if (loginValidation) {
+            loginValidation.setError(input, message);
+            return;
+        }
+        showToast(message, 'error');
+    }
+
+    function clearLoginErrors() {
+        if (loginValidation) {
+            loginValidation.clearForm(loginForm);
+        }
+    }
+
+    async function parseLoginError(response) {
+        if (response.status === 422) {
+            return 'Введите корректный email, например name@company.by';
+        }
+
+        let body = null;
+        try { body = await response.json(); } catch (error) { body = null; }
+
+        if (response.status === 429) {
+            return apiErrorMessage(body, 'Слишком много попыток входа. Попробуйте позже.');
+        }
+        return apiErrorMessage(body, 'Неверный email или пароль');
+    }
+
     async function demoLogin(email, password) {
         document.getElementById('loginEmail').value = email;
         document.getElementById('loginPassword').value = password;
@@ -60,13 +100,26 @@
 
     async function handleLogin(event) {
         event.preventDefault();
-        const email = document.getElementById('loginEmail').value.trim();
-        const password = document.getElementById('loginPassword').value;
+        const email = loginEmailInput.value.trim();
+        const password = loginPasswordInput.value;
+
+        if (loginValidation) {
+            const result = loginValidation.validateForm(loginForm);
+            if (!result.valid) {
+                return;
+            }
+        } else if (!email || !password) {
+            showToast('Заполните email и пароль', 'warning');
+            return;
+        }
+
         await performLogin(email, password);
     }
 
     async function performLogin(email, password) {
         const button = document.getElementById('loginSubmitBtn');
+        let success = false;
+        clearLoginErrors();
         button.disabled = true;
         button.textContent = 'Вход...';
 
@@ -78,8 +131,9 @@
             });
 
             if (!response.ok) {
-                const error = await response.json();
-                throw new Error(apiErrorMessage(error, 'Неверный логин или пароль'));
+                const message = await parseLoginError(response);
+                setLoginFieldError(loginEmailInput, message);
+                return;
             }
 
             const data = await response.json();
@@ -92,6 +146,7 @@
                 localStorage.setItem('user_data', JSON.stringify(data.user));
             }
 
+            success = true;
             showToast('Вход выполнен', 'success');
             updateAuthUI();
 
@@ -110,9 +165,15 @@
                 }
             }, 400);
         } catch (error) {
-            showToast(error.message, 'error');
-            button.disabled = false;
-            button.textContent = 'Войти';
+            setLoginFieldError(
+                loginEmailInput,
+                'Не удалось выполнить вход. Проверьте соединение и попробуйте снова.'
+            );
+        } finally {
+            if (!success) {
+                button.disabled = false;
+                button.textContent = 'Войти';
+            }
         }
     }
 </script>

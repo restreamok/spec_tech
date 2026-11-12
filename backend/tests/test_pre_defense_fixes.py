@@ -175,3 +175,13 @@ def test_category_delete_allowed_when_empty(client, auth):
         f"/api/v1/categories/{category_id}", headers=auth["manager"]
     )
     assert response.status_code == 200, response.text
+
+
+def test_login_form_uses_custom_russian_validation(client):
+    response = client.get("/login")
+    assert response.status_code == 200, response.text
+    html = response.text
+    assert 'id="loginForm"' in html
+    assert "novalidate" in html
+    assert 'data-error-email="Введите корректный email' in html
+    assert 'data-error-required="Введите пароль"' in html

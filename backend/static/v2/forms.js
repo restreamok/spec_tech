@@ -130,6 +130,15 @@
             return false;
         }
 
+        if (value && input.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+            setError(
+                input,
+                input.dataset.errorEmail
+                || 'Введите корректный email, например name@company.by'
+            );
+            return false;
+        }
+
         clearError(input);
         return true;
     }
