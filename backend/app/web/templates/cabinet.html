@@ -62,10 +62,10 @@
         </section>
     </header>
 
-    <div class="cab-notice cab-phone-notice" id="phoneVerifyBanner" hidden>
-        <strong>Подтвердите телефон.</strong>
+    <div class="cab-notice cab-phone-notice" id="emailVerifyBanner" hidden>
+        <strong>Подтвердите email.</strong>
         Без подтверждения нельзя оформить заказ.
-        <a href="/verify-phone">Подтвердить номер →</a>
+        <a href="/verify-email">Подтвердить email →</a>
     </div>
 
     <div class="cab-tabs" role="tablist" aria-label="Разделы кабинета">
@@ -841,16 +841,16 @@
         if (user.unp) parts.push(`УНП: ${user.unp}`);
         document.getElementById('cabinetUserSub').textContent = parts.join(' · ');
 
-        const phoneBanner = document.getElementById('phoneVerifyBanner');
-        if (phoneBanner) {
-            phoneBanner.hidden = !user.phone_verified_at;
+        const emailBanner = document.getElementById('emailVerifyBanner');
+        if (emailBanner) {
+            emailBanner.hidden = !user.email_verified_at;
             try {
-                const statusResponse = await apiFetch('/api/v1/auth/phone/status');
+                const statusResponse = await apiFetch('/api/v1/auth/email/status');
                 if (statusResponse.ok) {
                     const status = await statusResponse.json();
-                    phoneBanner.hidden = Boolean(status.verified);
-                    if (status.verified && !user.phone_verified_at) {
-                        user.phone_verified_at = new Date().toISOString();
+                    emailBanner.hidden = Boolean(status.verified);
+                    if (status.verified && !user.email_verified_at) {
+                        user.email_verified_at = new Date().toISOString();
                         localStorage.setItem('user_data', JSON.stringify(user));
                     }
                 }

@@ -112,6 +112,7 @@ class UserResponse(BaseModel):
     email: str
     phone: Optional[str] = None
     phone_verified_at: Optional[datetime] = None
+    email_verified_at: Optional[datetime] = None
     role: UserRole
     customer_type: Optional[CustomerType] = None
     full_name_or_company: str

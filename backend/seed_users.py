@@ -1,5 +1,6 @@
 import asyncio
 import sys
+from datetime import datetime, timezone
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -95,6 +96,8 @@ async def seed_users():
                     hashed_password=get_password_hash(u_data["password"]),
                     full_name_or_company=u_data["full_name_or_company"],
                     phone=u_data.get("phone"),
+                    phone_verified_at=datetime.now(timezone.utc),
+                    email_verified_at=datetime.now(timezone.utc),
                     role=u_data["role"],
                     customer_type=u_data.get("customer_type"),
                     company_name=u_data.get("company_name"),

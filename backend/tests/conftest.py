@@ -99,6 +99,7 @@ async def _reset_database() -> None:
                     full_name_or_company=full_name,
                     phone="+375291112233",
                     phone_verified_at=datetime.now(timezone.utc),
+                    email_verified_at=datetime.now(timezone.utc),
                     role=role,
                     customer_type=CustomerType.INDIVIDUAL,
                     is_active=True,

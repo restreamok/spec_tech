@@ -443,12 +443,12 @@ async def create_order(
     Проверяет доступность каждой машины, условия работы оператора, фиксирует тарифы
     и сохраняет заказ с уникальным номером.
     """
-    if current_user.phone_verified_at is None:
+    if current_user.email_verified_at is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
-                "code": "PHONE_NOT_VERIFIED",
-                "message": "Подтвердите номер телефона, чтобы оформить заказ",
+                "code": "EMAIL_NOT_VERIFIED",
+                "message": "Подтвердите email, чтобы оформить заказ",
             },
         )
 

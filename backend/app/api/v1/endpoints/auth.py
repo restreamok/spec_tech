@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_active_user, get_db
 from app.core.config import settings
 from app.core.rate_limit import (
+    email_send_limiter,
+    email_verify_limiter,
     login_limiter,
     refresh_limiter,
     register_limiter,
@@ -29,7 +31,14 @@ from app.core.security import (
     verify_password,
 )
 from app.models.phone_verification import PhoneVerificationCode
+from app.models.email_verification import EmailVerificationCode
 from app.models.user import User, UserRole
+from app.schemas.email import (
+    EmailSendCodeResponse,
+    EmailStatusResponse,
+    EmailVerifyRequest,
+    EmailVerifyResponse,
+)
 from app.schemas.phone import (
     PhoneSendCodeRequest,
     PhoneSendCodeResponse,
@@ -39,6 +48,7 @@ from app.schemas.phone import (
 )
 from app.schemas.token import RefreshTokenRequest, Token, TokenPayload
 from app.schemas.user import UserCreate, UserLogin, UserResponse, UserUpdate
+from app.services.email import send_verification_code as send_email_verification_code
 from app.services.sms import send_verification_code
 
 logger = logging.getLogger(__name__)
@@ -307,6 +317,186 @@ async def phone_status(
     return PhoneStatusResponse(
         phone=current_user.phone,
         verified=current_user.phone_verified_at is not None,
+    )
+
+
+@router.post(
+    "/email/send-code",
+    response_model=EmailSendCodeResponse,
+    summary="Отправить код подтверждения email",
+    dependencies=[Depends(email_send_limiter)],
+)
+async def send_email_code(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    """Отправляет одноразовый код строго на email текущего пользователя.
+
+    Email в теле запроса не принимается: исключаем подмену адреса и перебор
+    чужих ящиков. Действуют пауза между отправками, суточный лимит на
+    пользователя и rate limiter по IP.
+    """
+    now = datetime.now(timezone.utc)
+
+    if current_user.email_verified_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email уже подтверждён",
+        )
+
+    last_code = (
+        await db.execute(
+            select(EmailVerificationCode)
+            .where(EmailVerificationCode.user_id == current_user.id)
+            .order_by(EmailVerificationCode.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if last_code is not None:
+        elapsed = (now - _as_utc(last_code.created_at)).total_seconds()
+        if elapsed < settings.EMAIL_RESEND_COOLDOWN_SECONDS:
+            retry_after = max(1, int(settings.EMAIL_RESEND_COOLDOWN_SECONDS - elapsed))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Код уже отправлен. Повторите через {retry_after} сек.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    day_ago = now - timedelta(days=1)
+    sent_today = await db.scalar(
+        select(func.count())
+        .select_from(EmailVerificationCode)
+        .where(
+            EmailVerificationCode.user_id == current_user.id,
+            EmailVerificationCode.created_at >= day_ago,
+        )
+    )
+    if (sent_today or 0) >= settings.EMAIL_MAX_PER_USER_PER_DAY:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Слишком много запросов кода. Попробуйте позже.",
+        )
+
+    # Активным считается только последний код: старые гасим.
+    await db.execute(
+        update(EmailVerificationCode)
+        .where(
+            EmailVerificationCode.user_id == current_user.id,
+            EmailVerificationCode.consumed_at.is_(None),
+        )
+        .values(consumed_at=now)
+    )
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    record = EmailVerificationCode(
+        user_id=current_user.id,
+        code_hash=_hash_code(code),
+        expires_at=now + timedelta(seconds=settings.EMAIL_CODE_TTL_SECONDS),
+        attempts=0,
+        max_attempts=settings.EMAIL_MAX_ATTEMPTS,
+        ip_address=request.client.host if request.client else None,
+    )
+    db.add(record)
+    await db.commit()
+
+    try:
+        await send_email_verification_code(current_user.email, code)
+    except Exception:
+        logger.exception("Не удалось отправить письмо на %s", current_user.email)
+        record.consumed_at = now
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Не удалось отправить письмо. Попробуйте позже.",
+        )
+
+    debug_code = None
+    if settings.EMAIL_PROVIDER.lower() == "console":
+        debug_code = code
+
+    return EmailSendCodeResponse(
+        message=f"Код отправлен на {current_user.email}",
+        retry_after=settings.EMAIL_RESEND_COOLDOWN_SECONDS,
+        debug_code=debug_code,
+    )
+
+
+@router.post(
+    "/email/verify",
+    response_model=EmailVerifyResponse,
+    summary="Подтвердить email кодом",
+    dependencies=[Depends(email_verify_limiter)],
+)
+async def verify_email_code(
+    payload: EmailVerifyRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    """Проверяет код и помечает email текущего пользователя подтверждённым."""
+    now = datetime.now(timezone.utc)
+
+    record = (
+        await db.execute(
+            select(EmailVerificationCode)
+            .where(
+                EmailVerificationCode.user_id == current_user.id,
+                EmailVerificationCode.consumed_at.is_(None),
+            )
+            .order_by(EmailVerificationCode.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Код не найден. Запросите новый код.",
+        )
+    if _as_utc(record.expires_at) < now:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Срок действия кода истёк. Запросите новый код.",
+        )
+    if record.attempts >= record.max_attempts:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Слишком много неверных попыток. Запросите новый код.",
+        )
+
+    if not hmac.compare_digest(record.code_hash, _hash_code(payload.code)):
+        record.attempts += 1
+        await db.commit()
+        attempts_left = max(0, record.max_attempts - record.attempts)
+        if attempts_left == 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Слишком много неверных попыток. Запросите новый код.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Неверный код. Осталось попыток: {attempts_left}",
+        )
+
+    record.consumed_at = now
+    current_user.email_verified_at = now
+    await db.commit()
+
+    return EmailVerifyResponse(verified=True, email=current_user.email)
+
+
+@router.get(
+    "/email/status",
+    response_model=EmailStatusResponse,
+    summary="Статус подтверждения email",
+)
+async def email_status(
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    """Возвращает email и признак подтверждения для текущего пользователя."""
+    return EmailStatusResponse(
+        email=current_user.email,
+        verified=current_user.email_verified_at is not None,
     )
 
 

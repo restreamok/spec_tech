@@ -10,6 +10,7 @@ from app.models.order import (
     RentalMode,
 )
 from app.models.phone_verification import PhoneVerificationCode
+from app.models.email_verification import EmailVerificationCode
 from app.models.invoice import Invoice, InvoiceStatus
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     "DocumentStatus",
     "RentalMode",
     "PhoneVerificationCode",
+    "EmailVerificationCode",
     "Invoice",
     "InvoiceStatus",
 ]

@@ -91,6 +91,11 @@ sms_send_limiter = SlidingWindowRateLimiter(
     window_seconds=3600,
 )
 sms_verify_limiter = SlidingWindowRateLimiter(max_requests=20, window_seconds=3600)
+email_send_limiter = SlidingWindowRateLimiter(
+    max_requests=settings.EMAIL_MAX_PER_IP_PER_HOUR,
+    window_seconds=3600,
+)
+email_verify_limiter = SlidingWindowRateLimiter(max_requests=20, window_seconds=3600)
 
 ALL_LIMITERS = (
     login_limiter,
@@ -98,6 +103,8 @@ ALL_LIMITERS = (
     refresh_limiter,
     sms_send_limiter,
     sms_verify_limiter,
+    email_send_limiter,
+    email_verify_limiter,
 )
 
 

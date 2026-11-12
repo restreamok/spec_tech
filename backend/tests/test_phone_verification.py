@@ -88,7 +88,7 @@ def test_order_requires_verified_phone(client):
     }
     response = client.post("/api/v1/orders", json=payload, headers=headers)
     assert response.status_code == 403, response.text
-    assert response.json()["detail"]["code"] == "PHONE_NOT_VERIFIED"
+    assert response.json()["detail"]["code"] == "EMAIL_NOT_VERIFIED"
 
 
 def test_wrong_code_limits_attempts(client):

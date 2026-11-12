@@ -93,7 +93,7 @@
             <p class="summary-note" id="checkoutPaymentNote">Заявка уходит диспетчеру. Оплата — после подтверждения и выставления счёта.</p>
             <p class="summary-note" id="checkoutAuthNote"></p>
             <p class="summary-note" id="checkoutPhoneNote" hidden>
-                Подтвердите телефон, чтобы отправить заявку. <a href="/verify-phone" style="text-decoration:underline;">Подтвердить номер</a>
+                Подтвердите email, чтобы отправить заявку. <a href="/verify-email" style="text-decoration:underline;">Подтвердить email</a>
             </p>
         </aside>
     </div>
@@ -194,7 +194,7 @@
 
             if (!getAuthToken()) {
                 authNote.innerHTML = 'Чтобы отправить заявку, <a href="/login?next=/checkout" style="text-decoration:underline;">войдите в аккаунт</a>.';
-            } else if (!user.phone_verified_at) {
+            } else if (!user.email_verified_at) {
                 document.getElementById('checkoutPhoneNote').hidden = false;
             }
         }
@@ -606,16 +606,15 @@
         setDefaults();
         syncVisibility();
 
-        (async function refreshPhoneStatus() {
+        (async function refreshEmailStatus() {
             if (!getAuthToken()) return;
             try {
-                const response = await apiFetch('/api/v1/auth/phone/status');
+                const response = await apiFetch('/api/v1/auth/email/status');
                 if (!response.ok) return;
                 const status = await response.json();
                 const user = getCurrentUser();
                 if (status.verified) {
-                    user.phone = status.phone || user.phone;
-                    user.phone_verified_at = user.phone_verified_at || new Date().toISOString();
+                    user.email_verified_at = user.email_verified_at || new Date().toISOString();
                     localStorage.setItem('user_data', JSON.stringify(user));
                     document.getElementById('checkoutPhoneNote').hidden = true;
                 } else {
@@ -726,10 +725,10 @@
                 }, 800);
                 return;
             }
-            if (!getCurrentUser().phone_verified_at) {
-                showToast('Подтвердите телефон, чтобы отправить заявку', 'warning');
+            if (!getCurrentUser().email_verified_at) {
+                showToast('Подтвердите email, чтобы отправить заявку', 'warning');
                 window.setTimeout(() => {
-                    window.location.href = '/verify-phone';
+                    window.location.href = '/verify-email';
                 }, 800);
                 return;
             }

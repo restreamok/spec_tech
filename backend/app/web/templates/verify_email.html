@@ -1,0 +1,234 @@
+{% extends "base_v2.html" %}
+
+{% block title %}Подтверждение email — СпецТехАренда{% endblock %}
+{% block meta_description %}Подтвердите email, чтобы оформлять заказы на аренду спецтехники.{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="/static/v2/auth.css?v=20261108a">
+{% endblock %}
+
+{% block content %}
+<div class="container auth-wrap">
+    <div class="auth-card">
+        <nav class="breadcrumbs" aria-label="Хлебные крошки">
+            <a href="/cabinet">Кабинет</a>
+            <span aria-hidden="true">/</span>
+            <span>Email</span>
+        </nav>
+
+        <h1>Подтверждение email</h1>
+        <p>Email нужен для подтверждения аккаунта и связи по заказу. Оформление заказа доступно после подтверждения адреса.</p>
+
+        <div class="auth-error" id="emailError" role="alert"></div>
+
+        <section id="startStep" hidden>
+            <p class="auth-hint" style="margin-top:18px">
+                Отправим 6-значный код на <strong id="emailLabel"></strong>.
+            </p>
+            <button type="button" class="btn btn-dark btn-block" id="sendCodeBtn">Получить код</button>
+            <p class="auth-hint" style="margin-top:12px">
+                Нужно изменить адрес? <a href="/cabinet" class="link-quiet">Вернитесь в кабинет</a>.
+            </p>
+        </section>
+
+        <section id="codeStep" hidden>
+            <p class="auth-hint" style="margin-top:18px">
+                Отправили код на <strong id="codeEmailLabel"></strong>. Введите 6 цифр из письма.
+            </p>
+            <form class="auth-form" id="codeForm" novalidate>
+                <div class="field">
+                    <label for="codeInput">Код из письма <span class="req">*</span></label>
+                    <input class="code-input" type="text" id="codeInput" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+                    <p class="auth-hint" id="debugCodeHint" hidden></p>
+                </div>
+                <button type="submit" class="btn btn-yellow btn-block" id="verifyBtn">Подтвердить email</button>
+                <div class="auth-actions">
+                    <button type="button" class="link-quiet" id="resendBtn" style="background:none;border:0;padding:0;cursor:pointer;text-align:left">Отправить код повторно</button>
+                    <a class="link-quiet" href="/cabinet">Вернуться в кабинет</a>
+                </div>
+            </form>
+        </section>
+
+        <section id="doneStep" hidden>
+            <div class="auth-success" style="margin-top:22px">
+                <strong>Email подтверждён</strong>
+                <p>Теперь можно оформлять заказы. Вернитесь в кабинет или выберите технику.</p>
+            </div>
+            <div class="auth-actions" style="margin-top:14px">
+                <a class="btn btn-yellow btn-block" href="/cabinet">В кабинет</a>
+                <a class="btn btn-outline btn-block" href="/catalog">В каталог</a>
+            </div>
+        </section>
+
+        <p class="auth-note" id="loginNote" hidden>
+            Нужно войти в аккаунт. <a href="/login?next=/verify-email">Войти</a>
+        </p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const state = { email: '', countdown: 0, timer: null };
+
+        const errorBox = document.getElementById('emailError');
+        const startStep = document.getElementById('startStep');
+        const codeStep = document.getElementById('codeStep');
+        const doneStep = document.getElementById('doneStep');
+        const sendBtn = document.getElementById('sendCodeBtn');
+        const verifyBtn = document.getElementById('verifyBtn');
+        const resendBtn = document.getElementById('resendBtn');
+
+        function showError(message) {
+            errorBox.textContent = message || '';
+            errorBox.classList.toggle('is-visible', Boolean(message));
+        }
+
+        function showStep(step) {
+            startStep.hidden = step !== 'start';
+            codeStep.hidden = step !== 'code';
+            doneStep.hidden = step !== 'done';
+        }
+
+        async function parseError(response, fallback) {
+            let body = null;
+            try { body = await response.json(); } catch (error) { body = null; }
+            if (body && Array.isArray(body.detail) && body.detail.length) {
+                return body.detail[0].msg || fallback;
+            }
+            return apiErrorMessage(body, fallback);
+        }
+
+        async function sendCode() {
+            const response = await apiFetch('/api/v1/auth/email/send-code', {
+                method: 'POST'
+            });
+            if (!response.ok) {
+                throw new Error(await parseError(response, 'Не удалось отправить код'));
+            }
+            const data = await response.json();
+            const hint = document.getElementById('debugCodeHint');
+            if (data.debug_code) {
+                hint.hidden = false;
+                hint.innerHTML = 'Код для проверки в разработке: <code></code>';
+                hint.querySelector('code').textContent = data.debug_code;
+            } else {
+                hint.hidden = true;
+            }
+            startCountdown(data.retry_after || 60);
+        }
+
+        function startCountdown(seconds) {
+            state.countdown = seconds;
+            resendBtn.disabled = true;
+            resendBtn.style.opacity = '0.5';
+            if (state.timer) {
+                clearInterval(state.timer);
+            }
+            const tick = function () {
+                if (state.countdown <= 0) {
+                    clearInterval(state.timer);
+                    resendBtn.disabled = false;
+                    resendBtn.style.opacity = '';
+                    resendBtn.textContent = 'Отправить код повторно';
+                    return;
+                }
+                resendBtn.textContent = 'Повторить через ' + state.countdown + ' сек.';
+                state.countdown -= 1;
+            };
+            tick();
+            state.timer = setInterval(tick, 1000);
+        }
+
+        function setEmail(email) {
+            state.email = email || '';
+            document.getElementById('emailLabel').textContent = state.email;
+            document.getElementById('codeEmailLabel').textContent = state.email;
+        }
+
+        sendBtn.addEventListener('click', async function () {
+            showError('');
+            sendBtn.disabled = true;
+            sendBtn.textContent = 'Отправляем...';
+            try {
+                await sendCode();
+                showStep('code');
+                document.getElementById('codeInput').focus();
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.textContent = 'Получить код';
+            }
+        });
+
+        document.getElementById('codeForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            showError('');
+            const code = document.getElementById('codeInput').value.replace(/\D+/g, '');
+            if (code.length !== 6) {
+                showError('Введите 6 цифр из письма');
+                return;
+            }
+
+            verifyBtn.disabled = true;
+            verifyBtn.textContent = 'Проверяем...';
+            try {
+                const response = await apiFetch('/api/v1/auth/email/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: code })
+                });
+                if (!response.ok) {
+                    throw new Error(await parseError(response, 'Неверный код'));
+                }
+                const user = getCurrentUser();
+                user.email_verified_at = new Date().toISOString();
+                localStorage.setItem('user_data', JSON.stringify(user));
+                showStep('done');
+                showToast('Email подтверждён', 'success');
+            } catch (error) {
+                showError(error.message);
+                verifyBtn.disabled = false;
+                verifyBtn.textContent = 'Подтвердить email';
+            }
+        });
+
+        resendBtn.addEventListener('click', async function () {
+            showError('');
+            try {
+                await sendCode();
+                showToast('Код отправлен повторно', 'success');
+            } catch (error) {
+                showError(error.message);
+            }
+        });
+
+        async function init() {
+            if (!getAuthToken()) {
+                showStep('');
+                document.getElementById('loginNote').hidden = false;
+                return;
+            }
+
+            try {
+                const response = await apiFetch('/api/v1/auth/email/status');
+                if (response.ok) {
+                    const status = await response.json();
+                    setEmail(status.email || '');
+                    if (status.verified) {
+                        showStep('done');
+                        return;
+                    }
+                }
+            } catch (error) {
+                /* статус недоступен — показываем экран отправки кода */
+            }
+            showStep('start');
+        }
+
+        init();
+    })();
+</script>
+{% endblock %}

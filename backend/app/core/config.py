@@ -41,6 +41,20 @@ class Settings(BaseSettings):
     SMS_BY_TOKEN: str = ""
     SMS_BY_SENDER: str = ""
 
+    # Подтверждение email (основной канал; SMS оставлен как dormant)
+    EMAIL_PROVIDER: str = "console"        # console | smtp
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_USE_TLS: bool = True              # STARTTLS для 587; для 465 используется SSL
+    EMAIL_CODE_TTL_SECONDS: int = 600      # срок жизни кода — 10 минут
+    EMAIL_RESEND_COOLDOWN_SECONDS: int = 60  # пауза между отправками
+    EMAIL_MAX_ATTEMPTS: int = 5            # попыток ввода одного кода
+    EMAIL_MAX_PER_USER_PER_DAY: int = 5    # кодов на пользователя за 24 часа
+    EMAIL_MAX_PER_IP_PER_HOUR: int = 10    # запросов кода с одного IP в час
+
     # CORS (разрешенные источники для фронтенда)
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:3000",

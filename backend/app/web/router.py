@@ -488,13 +488,19 @@ async def register_page(request: Request):
     )
 
 
-@web_router.get("/verify-phone", response_class=HTMLResponse)
-async def verify_phone_page(request: Request):
-    """Подтверждение телефона для уже зарегистрированного пользователя."""
+@web_router.get("/verify-email", response_class=HTMLResponse)
+async def verify_email_page(request: Request):
+    """Подтверждение email для уже зарегистрированного пользователя."""
     return templates.TemplateResponse(
         request=request,
-        name="verify_phone.html",
+        name="verify_email.html",
         context={
-            "active_page": "verify-phone"
+            "active_page": "verify-email"
         }
     )
+
+
+@web_router.get("/verify-phone", response_class=HTMLResponse)
+async def verify_phone_page():
+    """Старый маршрут подтверждения телефона: ведёт на подтверждение email."""
+    return RedirectResponse("/verify-email", status_code=303)

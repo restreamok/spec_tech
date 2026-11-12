@@ -1,7 +1,7 @@
 {% extends "base_v2.html" %}
 
 {% block title %}Регистрация — СпецТехАренда{% endblock %}
-{% block meta_description %}Регистрация физлица или компании для аренды спецтехники. Подтверждение телефона и заказ за пару минут.{% endblock %}
+{% block meta_description %}Регистрация физлица или компании для аренды спецтехники. Подтверждение email и заказ за пару минут.{% endblock %}
 
 {% block styles %}
 <link rel="stylesheet" href="/static/v2/auth.css?v=20261108a">
@@ -17,11 +17,11 @@
         </nav>
 
         <h1>Регистрация</h1>
-        <p>Физлицо или компания — заказывайте технику на смену или на часы. Для заказа понадобится подтверждённый телефон.</p>
+        <p>Физлицо или компания — заказывайте технику на смену или на часы. Для заказа понадобится подтверждённый email.</p>
 
         <ol class="auth-steps" aria-label="Этапы регистрации">
             <li id="stepLabel1" class="is-active">Данные</li>
-            <li id="stepLabel2">Телефон</li>
+            <li id="stepLabel2">Email</li>
             <li id="stepLabel3">Готово</li>
         </ol>
 
@@ -81,16 +81,16 @@
 
         <section id="verifyStep" hidden>
             <p class="auth-hint" style="margin-top:18px">
-                Отправили код на <strong id="verifyPhoneLabel"></strong>.
-                Введите 6 цифр из SMS.
+                Отправили код на <strong id="verifyEmailLabel"></strong>.
+                Введите 6 цифр из письма.
             </p>
             <form class="auth-form" id="verifyForm" novalidate>
                 <div class="field">
-                    <label for="verifyCode">Код из SMS <span class="req">*</span></label>
+                    <label for="verifyCode">Код из письма <span class="req">*</span></label>
                     <input class="code-input" type="text" id="verifyCode" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
                     <p class="auth-hint" id="debugCodeHint" hidden></p>
                 </div>
-                <button type="submit" class="btn btn-yellow btn-block" id="verifySubmitBtn">Подтвердить телефон</button>
+                <button type="submit" class="btn btn-yellow btn-block" id="verifySubmitBtn">Подтвердить email</button>
                 <div class="auth-actions">
                     <button type="button" class="link-quiet" id="resendBtn" style="background:none;border:0;padding:0;cursor:pointer;text-align:left">Отправить код повторно</button>
                     <a class="link-quiet" href="/cabinet">Продолжить без подтверждения</a>
@@ -100,7 +100,7 @@
 
         <section id="doneStep" hidden>
             <div class="auth-success" style="margin-top:22px">
-                <strong>Телефон подтверждён</strong>
+                <strong>Email подтверждён</strong>
                 <p>Аккаунт готов. Сейчас перейдём в личный кабинет.</p>
             </div>
             <a class="btn btn-yellow btn-block" href="/cabinet" style="margin-top:14px">В кабинет</a>
@@ -114,7 +114,7 @@
 {% block scripts %}
 <script>
     (function () {
-        const state = { type: 'INDIVIDUAL', phone: '', countdown: 0, timer: null };
+        const state = { type: 'INDIVIDUAL', phone: '', email: '', countdown: 0, timer: null };
         const formStartedAt = Date.now();
 
         const errorBox = document.getElementById('registerError');
@@ -182,10 +182,8 @@
         }
 
         async function sendCode() {
-            const response = await apiFetch('/api/v1/auth/phone/send-code', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone: state.phone })
+            const response = await apiFetch('/api/v1/auth/email/send-code', {
+                method: 'POST'
             });
             if (!response.ok) {
                 throw new Error(await parseError(response, 'Не удалось отправить код'));
@@ -273,6 +271,7 @@
             submitBtn.disabled = true;
             submitBtn.textContent = 'Создаём аккаунт...';
             state.phone = phone;
+            state.email = email;
 
             try {
                 const registerResponse = await fetch('/api/v1/auth/register', {
@@ -301,7 +300,7 @@
                 document.cookie = 'access_token=' + tokens.access_token + '; path=/; SameSite=Lax; max-age=86400';
                 updateAuthUI();
 
-                document.getElementById('verifyPhoneLabel').textContent = maskPhone(phone);
+                document.getElementById('verifyEmailLabel').textContent = email;
                 setStep(2);
                 try {
                     await sendCode();
@@ -321,32 +320,31 @@
             showError('');
             const code = document.getElementById('verifyCode').value.replace(/\D+/g, '');
             if (code.length !== 6) {
-                showError('Введите 6 цифр из SMS');
+                showError('Введите 6 цифр из письма');
                 return;
             }
 
             verifyBtn.disabled = true;
             verifyBtn.textContent = 'Проверяем...';
             try {
-                const response = await apiFetch('/api/v1/auth/phone/verify', {
+                const response = await apiFetch('/api/v1/auth/email/verify', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone: state.phone, code: code })
+                    body: JSON.stringify({ code: code })
                 });
                 if (!response.ok) {
                     throw new Error(await parseError(response, 'Неверный код'));
                 }
                 const user = getCurrentUser();
-                user.phone = state.phone;
-                user.phone_verified_at = new Date().toISOString();
+                user.email_verified_at = new Date().toISOString();
                 localStorage.setItem('user_data', JSON.stringify(user));
                 setStep(3);
-                showToast('Телефон подтверждён', 'success');
+                showToast('Email подтверждён', 'success');
                 window.setTimeout(function () { window.location.href = '/cabinet'; }, 1200);
             } catch (error) {
                 showError(error.message);
                 verifyBtn.disabled = false;
-                verifyBtn.textContent = 'Подтвердить телефон';
+                verifyBtn.textContent = 'Подтвердить email';
             }
         });
 
