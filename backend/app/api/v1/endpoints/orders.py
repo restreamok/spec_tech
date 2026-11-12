@@ -1369,15 +1369,43 @@ async def update_item_inspection(
         )
 
     update_data = inspection_in.model_dump(exclude_unset=True)
+    update_data = {key: value for key, value in update_data.items() if value is not None}
+
+    start_fields = {"start_hour_meter", "start_fuel_liters"}
+    end_fields = {"end_hour_meter", "end_fuel_liters"}
+    has_start = bool(start_fields & update_data.keys())
+    has_end = bool(end_fields & update_data.keys())
+
+    # Стартовые замеры фиксируются только до начала аренды (после проверки
+    # документов и до выезда на объект). На PENDING/IN_PROGRESS и в финальных
+    # статусах они уже не имеют смысла.
+    if has_start and order.status not in (OrderStatus.UNDER_REVIEW, OrderStatus.APPROVED):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Стартовые показания можно зафиксировать только в статусах "
+                "UNDER_REVIEW или APPROVED"
+            ),
+        )
+
+    # Замеры возврата принимаются только когда техника уже на объекте.
+    if has_end and order.status != OrderStatus.IN_PROGRESS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Показания при возврате можно зафиксировать только для заказа в статусе IN_PROGRESS",
+        )
+
     for field, val in update_data.items():
         setattr(item, field, val)
 
-    # Если уже был сгенерирован акт приёма-передачи, перегенерируем его с новыми замерами
-    docs_dir = get_generated_docs_dir()
-    act_filename = f"act_{order.order_number}_{item.id}.pdf"
-    act_path = os.path.join(docs_dir, act_filename)
-    await run_in_threadpool(generate_handover_act_pdf, order, item, act_path)
-    item.handover_act_pdf_url = f"/static/uploads/generated_docs/{act_filename}"
+    # Акт приёма-передачи содержит стартовые замеры: перегенерируем его только
+    # при изменении стартовых полей. Замеры возврата хранятся в БД и в акт не идут.
+    if has_start:
+        docs_dir = get_generated_docs_dir()
+        act_filename = f"act_{order.order_number}_{item.id}.pdf"
+        act_path = os.path.join(docs_dir, act_filename)
+        await run_in_threadpool(generate_handover_act_pdf, order, item, act_path)
+        item.handover_act_pdf_url = f"/static/uploads/generated_docs/{act_filename}"
 
     await db.commit()
     await db.refresh(order)
@@ -1396,12 +1424,12 @@ async def download_order_document(
 ):
     """
     Скачивание сгенерированного документа:
-    - doc_type: contract (Договор), act_handover (Акт приёма-передачи), invoice (Счёт-фактура), return_act, service_act,
+    - doc_type: contract (Договор), act_handover (Акт приёма-передачи), invoice (Счёт-фактура),
       offer (Оферта для физлица), receipt (Чек о предоплате для физлица).
     Доступно только авторизованному владельцу заказа (клиенту) либо сотрудникам (ADMIN, MANAGER).
     JWT передаётся исключительно в заголовке Authorization: Bearer (query-параметр token удалён, P0-2).
     """
-    valid_doc_types = {"contract", "act_handover", "invoice", "return_act", "service_act", "offer", "receipt"}
+    valid_doc_types = {"contract", "act_handover", "invoice", "offer", "receipt"}
     if doc_type not in valid_doc_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

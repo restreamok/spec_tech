@@ -601,7 +601,13 @@
         if (order.invoice_pdf_url) {
             buttons.push(`<button type="button" class="btn btn-outline" onclick="downloadFileWithAuth('/api/v1/orders/${order.id}/download/invoice', 'invoice_${safeNumber}.pdf')">Счёт (НДС 20%)</button>`);
         }
-        if (order.handover_act_pdf_url) {
+        const actItems = (order.items || []).filter(it => it.handover_act_pdf_url);
+        actItems.forEach(it => {
+            const equipName = (it.equipment && it.equipment.name) || `Техника #${it.equipment_id}`;
+            const label = actItems.length > 1 ? `Акт — ${escapeHtml(equipName)}` : 'Акт приёма-передачи';
+            buttons.push(`<button type="button" class="btn btn-outline" onclick="downloadFileWithAuth('/api/v1/orders/${order.id}/download/act_handover?item_id=${it.id}', 'act_handover_${safeNumber}_${it.id}.pdf')">${label}</button>`);
+        });
+        if (actItems.length === 0 && order.handover_act_pdf_url) {
             buttons.push(`<button type="button" class="btn btn-outline" onclick="downloadFileWithAuth('/api/v1/orders/${order.id}/download/act_handover', 'act_handover_${safeNumber}.pdf')">Акт приёма-передачи</button>`);
         }
 

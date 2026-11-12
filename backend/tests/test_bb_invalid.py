@@ -690,17 +690,20 @@ def test_maintenance_rejects_rented_status(client, auth):
     assert response.status_code == 422, response.text
 
 
-def test_order_cannot_start_when_equipment_is_in_maintenance(client, auth):
+def test_equipment_with_active_order_cannot_go_to_maintenance(client, auth):
     order = create_order(client, auth["client1"], equipment_id=3, start_offset_days=45)
     assert set_status(client, auth["manager"], order["id"], "APPROVED").status_code == 200
-    assert client.patch(
+
+    response = client.patch(
         "/api/v1/admin/equipment/3/maintenance",
         json={"status": "MAINTENANCE", "notes": "ТО"},
         headers=auth["manager"],
-    ).status_code == 200
-
-    response = set_status(client, auth["manager"], order["id"], "IN_PROGRESS")
+    )
     assert response.status_code == 409, response.text
+    assert "активные заказы" in response.json()["detail"]
+
+    # Заказ остаётся рабочим: техника не ушла на ТО.
+    assert client.get(f"/api/v1/orders/{order['id']}", headers=auth["manager"]).json()["status"] == "APPROVED"
 
 
 def test_dashboard_and_timeline_rbac_and_validation(client, auth):
@@ -820,7 +823,7 @@ def test_download_document_rules(client, auth):
     response = client.get(
         f"/api/v1/orders/{order['id']}/download/return_act", headers=auth["client1"]
     )
-    assert response.status_code == 404, response.text
+    assert response.status_code == 400, response.text
     assert client.get(
         "/api/v1/orders/999/download/contract", headers=auth["client1"]
     ).status_code == 404

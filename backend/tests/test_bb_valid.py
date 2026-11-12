@@ -415,16 +415,31 @@ def test_order_document_data_and_inspection(client, auth):
     assert saved["client_unp"] == document_data["client_unp"]
 
     item_id = order["items"][0]["id"]
-    inspection = {
-        "start_hour_meter": 123.5,
-        "end_hour_meter": 131.0,
-        "start_fuel_liters": 50.0,
-        "end_fuel_liters": 41.5,
-        "defects_notes": "Без замечаний",
-    }
     response = client.patch(
         f"/api/v1/orders/{order_id}/items/{item_id}/inspection",
-        json=inspection,
+        json={
+            "start_hour_meter": 123.5,
+            "start_fuel_liters": 50.0,
+            "defects_notes": "Без замечаний",
+        },
+        headers=auth["manager"],
+    )
+    assert response.status_code == 200, response.text
+    inspected = response.json()["items"][0]
+    assert inspected["start_hour_meter"] == 123.5
+    assert inspected["start_fuel_liters"] == 50.0
+    assert inspected["defects_notes"] == "Без замечаний"
+
+    assert set_status(client, auth["manager"], order_id, "APPROVED").status_code == 200
+    assert set_status(client, auth["manager"], order_id, "IN_PROGRESS").status_code == 200
+
+    response = client.patch(
+        f"/api/v1/orders/{order_id}/items/{item_id}/inspection",
+        json={
+            "end_hour_meter": 131.0,
+            "end_fuel_liters": 41.5,
+            "defects_notes": "Возврат без замечаний",
+        },
         headers=auth["manager"],
     )
     assert response.status_code == 200, response.text
@@ -432,7 +447,7 @@ def test_order_document_data_and_inspection(client, auth):
     assert inspected["start_hour_meter"] == 123.5
     assert inspected["end_hour_meter"] == 131.0
     assert inspected["end_fuel_liters"] == 41.5
-    assert inspected["defects_notes"] == "Без замечаний"
+    assert inspected["defects_notes"] == "Возврат без замечаний"
 
 
 def test_generate_documents_invoices_and_pdf_download(client, auth):

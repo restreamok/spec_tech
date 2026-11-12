@@ -1,0 +1,88 @@
+"""Тесты предзащитных фиксов: инспекция, ТО, документы и веб-страницы."""
+from tests.conftest import create_order, set_status
+
+
+def _item_id(order: dict) -> int:
+    return order["items"][0]["id"]
+
+
+def test_start_inspection_rejected_on_pending(client, auth):
+    order = create_order(client, auth["client1"], equipment_id=1, start_offset_days=30)
+
+    response = client.patch(
+        f"/api/v1/orders/{order['id']}/items/{_item_id(order)}/inspection",
+        json={"start_hour_meter": 100.0, "start_fuel_liters": 200.0},
+        headers=auth["manager"],
+    )
+    assert response.status_code == 400, response.text
+    assert "UNDER_REVIEW" in response.json()["detail"]
+
+
+def test_end_inspection_rejected_before_start(client, auth):
+    order = create_order(client, auth["client1"], equipment_id=1, start_offset_days=30)
+    order_id = order["id"]
+    assert set_status(client, auth["manager"], order_id, "UNDER_REVIEW").status_code == 200
+    assert set_status(client, auth["manager"], order_id, "APPROVED").status_code == 200
+
+    response = client.patch(
+        f"/api/v1/orders/{order_id}/items/{_item_id(order)}/inspection",
+        json={"end_hour_meter": 120.0, "end_fuel_liters": 150.0},
+        headers=auth["manager"],
+    )
+    assert response.status_code == 400, response.text
+    assert "IN_PROGRESS" in response.json()["detail"]
+
+
+def test_start_inspection_allowed_on_approved(client, auth):
+    order = create_order(client, auth["client1"], equipment_id=1, start_offset_days=30)
+    order_id = order["id"]
+    item_id = _item_id(order)
+    assert set_status(client, auth["manager"], order_id, "UNDER_REVIEW").status_code == 200
+    assert set_status(client, auth["manager"], order_id, "APPROVED").status_code == 200
+
+    response = client.patch(
+        f"/api/v1/orders/{order_id}/items/{item_id}/inspection",
+        json={"start_hour_meter": 111.5, "start_fuel_liters": 190.0},
+        headers=auth["manager"],
+    )
+    assert response.status_code == 200, response.text
+    item = response.json()["items"][0]
+    assert item["start_hour_meter"] == 111.5
+    assert item["start_fuel_liters"] == 190.0
+    assert item["handover_act_pdf_url"]
+
+
+def test_maintenance_blocked_by_active_order(client, auth):
+    order = create_order(client, auth["client1"], equipment_id=2, start_offset_days=30)
+    order_id = order["id"]
+    assert set_status(client, auth["manager"], order_id, "UNDER_REVIEW").status_code == 200
+    assert set_status(client, auth["manager"], order_id, "APPROVED").status_code == 200
+
+    response = client.patch(
+        "/api/v1/admin/equipment/2/maintenance",
+        json={"status": "MAINTENANCE", "notes": "Плановое ТО"},
+        headers=auth["manager"],
+    )
+    assert response.status_code == 409, response.text
+    assert "активные заказы" in response.json()["detail"]
+
+    assert set_status(client, auth["manager"], order_id, "IN_PROGRESS").status_code == 200
+    assert set_status(client, auth["manager"], order_id, "COMPLETED").status_code == 200
+
+    response = client.patch(
+        "/api/v1/admin/equipment/2/maintenance",
+        json={"status": "MAINTENANCE", "notes": "Плановое ТО"},
+        headers=auth["manager"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "MAINTENANCE"
+
+
+def test_maintenance_allowed_without_active_orders(client, auth):
+    response = client.patch(
+        "/api/v1/admin/equipment/3/maintenance",
+        json={"status": "MAINTENANCE", "notes": "Замена фильтров"},
+        headers=auth["manager"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "MAINTENANCE"

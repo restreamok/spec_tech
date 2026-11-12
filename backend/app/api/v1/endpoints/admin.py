@@ -158,6 +158,27 @@ async def update_equipment_maintenance(
             detail="Невозможно перевести архивную технику на обслуживание без предварительного восстановления"
         )
 
+    # Нельзя убрать машину с линии, если по ней уже есть подтверждённые
+    # или активные заказы: клиент останется с бронью на несуществующую технику.
+    if maint_in.status == EquipmentStatus.MAINTENANCE:
+        active_orders = await db.scalar(
+            select(func.count())
+            .select_from(OrderItem)
+            .join(Order, OrderItem.order_id == Order.id)
+            .where(
+                OrderItem.equipment_id == equipment_id,
+                Order.status.in_([OrderStatus.APPROVED, OrderStatus.IN_PROGRESS]),
+            )
+        )
+        if active_orders:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Нельзя отправить технику на ТО: по ней есть активные заказы "
+                    f"({active_orders}). Сначала завершите или отмените их."
+                ),
+            )
+
     equipment.status = maint_in.status
 
     # Сохраняем сервисные пометки в спецификации машины
