@@ -352,13 +352,17 @@ async def equipment_page(
     if equipment is None or equipment.status == EquipmentStatus.ARCHIVED:
         return templates.TemplateResponse(
             request=request,
-            name="landing.html",
+            name="error_404.html",
             status_code=404,
             context={
                 "active_page": "catalog",
-                "popular_equipment": [],
-                "categories": [],
-                "error_message": f"Спецтехника с ID {equipment_id} не найдена или перемещена в архив.",
+                "error_title": "Техника не найдена",
+                "error_message": (
+                    f"Спецтехника с ID {equipment_id} не найдена или перемещена в архив. "
+                    "Посмотрите доступные машины в каталоге."
+                ),
+                "back_url": "/catalog",
+                "back_label": "В каталог",
             },
         )
 
@@ -484,6 +488,18 @@ async def register_page(request: Request):
         name="register.html",
         context={
             "active_page": "register"
+        }
+    )
+
+
+@web_router.get("/legal", response_class=HTMLResponse)
+async def legal_page(request: Request):
+    """Базовые условия договора аренды и политика обработки данных."""
+    return templates.TemplateResponse(
+        request=request,
+        name="legal.html",
+        context={
+            "active_page": "legal"
         }
     )
 

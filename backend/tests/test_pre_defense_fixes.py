@@ -86,3 +86,29 @@ def test_maintenance_allowed_without_active_orders(client, auth):
     )
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "MAINTENANCE"
+
+
+def test_legal_page_has_terms_and_privacy_anchors(client):
+    response = client.get("/legal")
+    assert response.status_code == 200, response.text
+    html = response.text
+    assert 'id="terms"' in html
+    assert 'id="privacy"' in html
+    assert "99-З" in html
+    assert "Договор аренды" in html
+
+
+def test_missing_equipment_renders_404_page(client):
+    response = client.get("/equipment/999")
+    assert response.status_code == 404, response.text
+    html = response.text
+    assert "Техника не найдена" in html
+    assert "/catalog" in html
+    # Вместо лендинга показывается отдельная страница ошибки.
+    assert "404" in html
+
+
+def test_verify_phone_redirects_to_email(client):
+    response = client.get("/verify-phone", follow_redirects=False)
+    assert response.status_code == 303, response.text
+    assert response.headers["location"] == "/verify-email"
