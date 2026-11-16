@@ -176,11 +176,14 @@
         const user = getCurrentUser();
         const token = getAuthToken();
         const loggedIn = Boolean(token && user && user.email);
+        const isStaff = loggedIn && (user.role === 'ADMIN' || user.role === 'MANAGER');
+        const accountUrl = loggedIn ? (isStaff ? '/admin' : '/cabinet') : '/login';
 
         document.querySelectorAll('[data-account-link]').forEach(function (link) {
-            link.href = loggedIn ? '/cabinet' : '/login';
+            link.href = accountUrl;
             link.setAttribute('aria-label', loggedIn
-                ? 'Личный кабинет: ' + (user.full_name_or_company || user.email)
+                ? (isStaff ? 'Панель диспетчера: ' : 'Личный кабинет: ')
+                    + (user.full_name_or_company || user.email)
                 : 'Войти в личный кабинет');
         });
 
