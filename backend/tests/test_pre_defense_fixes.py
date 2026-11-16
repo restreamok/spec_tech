@@ -185,3 +185,13 @@ def test_login_form_uses_custom_russian_validation(client):
     assert "novalidate" in html
     assert 'data-error-email="Введите корректный email' in html
     assert 'data-error-required="Введите пароль"' in html
+
+
+def test_dispatcher_equipment_form_has_category_spec_fields(client, auth):
+    response = client.get("/admin", headers=auth["manager"])
+    assert response.status_code == 200, response.text
+    html = response.text
+    assert 'id="equipSpecFields"' in html
+    assert 'id="equipExtraSpecRows"' in html
+    assert 'id="equipSpecifications"' not in html
+    assert "Технические характеристики (JSON)" not in html

@@ -394,7 +394,7 @@
                     </div>
                     <div class="field">
                         <label for="equipCategory">Категория <span class="req">*</span></label>
-                        <select id="equipCategory" required>
+                        <select id="equipCategory" required onchange="onEquipmentCategoryChange()">
                             <option value="">Загрузка категорий...</option>
                         </select>
                     </div>
@@ -455,10 +455,16 @@
                     </div>
                 </div>
 
-                <div class="field" style="margin-top:14px;">
-                    <label for="equipSpecifications">Технические характеристики (JSON)</label>
-                    <textarea id="equipSpecifications" rows="4" placeholder='{"weight_kg": 20000, "bucket_m3": 1.2}'></textarea>
-                    <p class="field-note">Объект «ключ — значение». Пустое поле означает отсутствие характеристик.</p>
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Технические характеристики</p>
+                    <p class="field-note" id="equipSpecsHint">Выберите категорию — набор характеристик подстроится автоматически.</p>
+                    <div class="form-grid" id="equipSpecFields"></div>
+
+                    <div style="margin-top:14px;">
+                        <p class="field-label" style="margin-bottom:8px;">Дополнительные характеристики</p>
+                        <div id="equipExtraSpecRows" style="display:grid; gap:8px;"></div>
+                        <button type="button" class="btn btn-outline is-small" onclick="addExtraSpecRow()" style="margin-top:8px;">+ Добавить характеристику</button>
+                    </div>
                 </div>
 
                 <div class="modal-section">
@@ -631,6 +637,40 @@
     let cachedOrders = [];
     let fleetEquipmentCache = [];
     let fleetCategoriesCache = [];
+    let equipmentSpecsOriginal = {};
+    let renderedSpecKeys = [];
+
+    const EQUIPMENT_SPEC_CATALOG = {
+        operating_weight_kg: { label: 'Эксплуатационная масса', unit: 'т', kind: 'number', step: '0.1', scale: 1000 },
+        bucket_capacity_m3: { label: 'Объём ковша', unit: 'м³', kind: 'number', step: '0.01' },
+        max_digging_depth_m: { label: 'Глубина копания', unit: 'м', kind: 'number', step: '0.01' },
+        engine_power_kw: { label: 'Мощность двигателя', unit: 'кВт', kind: 'number', step: '1' },
+        lifting_capacity_tons: { label: 'Грузоподъёмность', unit: 'т', kind: 'number', step: '0.1' },
+        boom_length_m: { label: 'Длина стрелы', unit: 'м', kind: 'number', step: '0.01' },
+        max_height_m: { label: 'Максимальная высота подъёма', unit: 'м', kind: 'number', step: '0.01' },
+        axle_formula: { label: 'Колёсная формула', unit: '', kind: 'text', placeholder: '8×4' },
+        chassis: { label: 'Шасси', unit: '', kind: 'text', placeholder: 'Volvo FMX' },
+        payload_tons: { label: 'Грузоподъёмность', unit: 'т', kind: 'number', step: '0.1' },
+        dump_height_m: { label: 'Высота выгрузки', unit: 'м', kind: 'number', step: '0.01' },
+        max_working_height_m: { label: 'Рабочая высота', unit: 'м', kind: 'number', step: '0.01' },
+        basket_capacity_kg: { label: 'Грузоподъёмность люльки', unit: 'кг', kind: 'number', step: '1' },
+        lateral_reach_m: { label: 'Боковой вылет', unit: 'м', kind: 'number', step: '0.01' },
+        insulation_volts: { label: 'Электроизоляция', unit: 'В', kind: 'number', step: '1' },
+        truck_capacity_tons: { label: 'Грузоподъёмность борта', unit: 'т', kind: 'number', step: '0.1' },
+        crane_capacity_tons: { label: 'Грузоподъёмность стрелы', unit: 'т', kind: 'number', step: '0.1' },
+        crane_max_reach_m: { label: 'Максимальный вылет стрелы', unit: 'м', kind: 'number', step: '0.01' },
+        cargo_bed_length_m: { label: 'Длина грузовой платформы', unit: 'м', kind: 'number', step: '0.01' }
+    };
+
+    const EQUIPMENT_SPEC_SCHEMAS = {
+        excavators: ['operating_weight_kg', 'bucket_capacity_m3', 'max_digging_depth_m', 'engine_power_kw'],
+        'truck-cranes': ['lifting_capacity_tons', 'boom_length_m', 'max_height_m', 'chassis', 'axle_formula'],
+        'wheel-loaders': ['payload_tons', 'bucket_capacity_m3', 'dump_height_m', 'engine_power_kw', 'operating_weight_kg'],
+        'aerial-platforms': ['max_working_height_m', 'basket_capacity_kg', 'lateral_reach_m', 'insulation_volts'],
+        manipulators: ['truck_capacity_tons', 'crane_capacity_tons', 'crane_max_reach_m', 'cargo_bed_length_m']
+    };
+    const DEFAULT_EQUIPMENT_SPEC_SCHEMA = ['operating_weight_kg', 'engine_power_kw', 'max_height_m'];
+    const SYSTEM_EQUIPMENT_SPEC_KEYS = ['maintenance_notes', 'maintenance_updated_at'];
 
     function localIsoDate(date) {
         const year = date.getFullYear();
@@ -1537,6 +1577,151 @@
         select.value = selectedId ? String(selectedId) : '';
     }
 
+    function selectedCategorySlug() {
+        const categoryId = Number(document.getElementById('equipCategory').value);
+        const category = fleetCategoriesCache.find(item => Number(item.id) === categoryId);
+        return category ? category.slug : '';
+    }
+
+    function currentSpecKeys() {
+        const slug = selectedCategorySlug();
+        return EQUIPMENT_SPEC_SCHEMAS[slug] || DEFAULT_EQUIPMENT_SPEC_SCHEMA;
+    }
+
+    function specFieldValue(key, meta, values) {
+        const raw = values[key];
+        if (raw === undefined || raw === null || raw === '') return '';
+        if (meta.kind === 'number' && meta.scale) {
+            const number = Number(raw);
+            return Number.isFinite(number) ? String(number / meta.scale) : String(raw);
+        }
+        return String(raw);
+    }
+
+    function addExtraSpecRow(key, value) {
+        const rows = document.getElementById('equipExtraSpecRows');
+        const schema = currentSpecKeys();
+        const available = Object.keys(EQUIPMENT_SPEC_CATALOG).filter(item => !schema.includes(item));
+        const row = document.createElement('div');
+        row.className = 'equip-extra-row';
+        row.style.cssText = 'display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px; align-items:center;';
+        row.innerHTML = `
+            <select class="equip-extra-key">
+                <option value="">Выберите характеристику</option>
+                ${available.map(item => {
+                    const meta = EQUIPMENT_SPEC_CATALOG[item];
+                    const label = meta.unit ? `${meta.label}, ${meta.unit}` : meta.label;
+                    return `<option value="${item}"${item === key ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+                }).join('')}
+            </select>
+            <input type="text" class="equip-extra-value" maxlength="100" placeholder="Значение" value="${escapeHtml(value == null ? '' : String(value))}">
+            <button type="button" class="btn btn-outline is-small text-danger" title="Удалить характеристику">×</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => row.remove());
+        rows.appendChild(row);
+    }
+
+    function renderEquipmentSpecFields(values) {
+        const container = document.getElementById('equipSpecFields');
+        const rows = document.getElementById('equipExtraSpecRows');
+        const hint = document.getElementById('equipSpecsHint');
+        const hasCategory = Boolean(Number(document.getElementById('equipCategory').value));
+
+        container.innerHTML = '';
+        rows.innerHTML = '';
+        renderedSpecKeys = [];
+
+        if (!hasCategory) {
+            hint.textContent = 'Выберите категорию — набор характеристик подстроится автоматически.';
+            return;
+        }
+
+        const keys = currentSpecKeys();
+        const slug = selectedCategorySlug();
+        renderedSpecKeys = keys.slice();
+        hint.textContent = EQUIPMENT_SPEC_SCHEMAS[slug]
+            ? 'Поля подобраны под выбранную категорию. Пустые поля не сохраняются.'
+            : 'Для этой категории используется общий набор полей. Пустые поля не сохраняются.';
+
+        container.innerHTML = keys.map(key => {
+            const meta = EQUIPMENT_SPEC_CATALOG[key];
+            if (!meta) return '';
+            const value = specFieldValue(key, meta, values);
+            const label = meta.unit ? `${meta.label}, ${meta.unit}` : meta.label;
+            const input = meta.kind === 'text'
+                ? `<input type="text" id="equipSpec_${key}" data-spec-key="${key}" data-spec-kind="text" maxlength="100" value="${escapeHtml(value)}" placeholder="${escapeHtml(meta.placeholder || '')}">`
+                : `<input type="number" id="equipSpec_${key}" data-spec-key="${key}" data-spec-kind="number" data-spec-scale="${meta.scale || 1}" min="0" step="${meta.step || '0.01'}" value="${escapeHtml(value)}" placeholder="—">`;
+            return `
+                <div class="field">
+                    <label for="equipSpec_${key}">${escapeHtml(label)}</label>
+                    ${input}
+                </div>
+            `;
+        }).join('');
+
+        Object.keys(values).forEach(key => {
+            if (renderedSpecKeys.includes(key) || SYSTEM_EQUIPMENT_SPEC_KEYS.includes(key)) return;
+            if (!EQUIPMENT_SPEC_CATALOG[key]) return;
+            addExtraSpecRow(key, values[key]);
+        });
+    }
+
+    function collectSpecifications() {
+        const result = Object.assign({}, equipmentSpecsOriginal);
+
+        document.querySelectorAll('#equipSpecFields [data-spec-key]').forEach(input => {
+            const key = input.dataset.specKey;
+            const raw = input.value.trim();
+            if (!raw) {
+                delete result[key];
+                return;
+            }
+            if (input.dataset.specKind === 'number') {
+                const number = Number(raw.replace(',', '.'));
+                if (Number.isFinite(number)) {
+                    result[key] = number * Number(input.dataset.specScale || 1);
+                }
+            } else {
+                result[key] = raw;
+            }
+        });
+
+        Object.keys(result).forEach(key => {
+            if (!renderedSpecKeys.includes(key) && !SYSTEM_EQUIPMENT_SPEC_KEYS.includes(key)) {
+                delete result[key];
+            }
+        });
+
+        document.querySelectorAll('#equipExtraSpecRows .equip-extra-row').forEach(row => {
+            const key = row.querySelector('.equip-extra-key').value;
+            const raw = row.querySelector('.equip-extra-value').value.trim();
+            if (!key || !raw) return;
+            const meta = EQUIPMENT_SPEC_CATALOG[key];
+            if (meta && meta.kind === 'number') {
+                const number = Number(raw.replace(',', '.'));
+                result[key] = Number.isFinite(number) ? number : raw;
+            } else {
+                result[key] = raw;
+            }
+        });
+
+        return result;
+    }
+
+    function onEquipmentCategoryChange() {
+        if (document.querySelector('#equipSpecFields [data-spec-key]')) {
+            const collected = collectSpecifications();
+            const nextKeys = currentSpecKeys();
+            Object.keys(collected).forEach(key => {
+                if (!nextKeys.includes(key) && !SYSTEM_EQUIPMENT_SPEC_KEYS.includes(key)) {
+                    delete collected[key];
+                }
+            });
+            equipmentSpecsOriginal = collected;
+        }
+        renderEquipmentSpecFields(equipmentSpecsOriginal);
+    }
+
     async function openEquipmentModal(eqId) {
         const eq = eqId ? fleetEquipmentCache.find(item => Number(item.id) === Number(eqId)) : null;
         const form = document.getElementById('equipmentForm');
@@ -1552,6 +1737,7 @@
         }
         form.reset();
         populateEquipmentCategories(eq ? eq.category_id : '');
+        equipmentSpecsOriginal = eq && eq.specifications ? Object.assign({}, eq.specifications) : {};
 
         const photoPreview = document.getElementById('equipPhotoPreview');
         photoPreview.hidden = true;
@@ -1574,9 +1760,6 @@
             document.getElementById('equipDeliveryType').value = eq.delivery_type || 'SELF_PROPELLED';
             document.getElementById('equipDeliveryPrice').value = eq.delivery_price != null ? eq.delivery_price : 0;
             document.getElementById('equipOperatorDoc').value = eq.operator_required_doc || '';
-            document.getElementById('equipSpecifications').value = eq.specifications && Object.keys(eq.specifications).length
-                ? JSON.stringify(eq.specifications, null, 2)
-                : '';
             if (eq.main_image_url) {
                 const note = document.getElementById('equipPhotoNote');
                 note.hidden = false;
@@ -1584,6 +1767,7 @@
             }
         }
 
+        renderEquipmentSpecFields(equipmentSpecsOriginal);
         document.getElementById('equipmentModal').classList.remove('hidden');
     }
 
@@ -1614,28 +1798,14 @@
         errorBox.hidden = true;
         errorBox.textContent = '';
 
-        const specsRaw = document.getElementById('equipSpecifications').value.trim();
-        let specifications = {};
-        if (specsRaw) {
-            try {
-                const parsed = JSON.parse(specsRaw);
-                if (parsed === null || Array.isArray(parsed) || typeof parsed !== 'object') {
-                    throw new Error('bad shape');
-                }
-                specifications = parsed;
-            } catch (error) {
-                errorBox.hidden = false;
-                errorBox.textContent = 'Характеристики должны быть JSON-объектом, например {"weight_kg": 20000}.';
-                return;
-            }
-        }
-
         const categoryId = Number(document.getElementById('equipCategory').value);
         if (!categoryId) {
             errorBox.hidden = false;
             errorBox.textContent = 'Выберите категорию техники.';
             return;
         }
+
+        const specifications = collectSpecifications();
 
         const overtimeRaw = document.getElementById('equipOvertimeRate').value;
         const payload = {
