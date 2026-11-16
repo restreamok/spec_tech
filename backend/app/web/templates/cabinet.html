@@ -306,7 +306,8 @@
         APPROVED:     { label: 'Подтверждён', tone: 'is-ok' },
         IN_PROGRESS:  { label: 'В работе', tone: 'is-info' },
         COMPLETED:    { label: 'Завершён', tone: '' },
-        CANCELLED:    { label: 'Отменён', tone: 'is-danger' }
+        CANCELLED:    { label: 'Отменён', tone: 'is-danger' },
+        REJECTED:     { label: 'Отклонён', tone: 'is-danger' }
     };
 
     function pad2(value) {
@@ -361,7 +362,9 @@
     }
 
     function isArchived(order) {
-        return order.status === 'COMPLETED' || order.status === 'CANCELLED';
+        return order.status === 'COMPLETED'
+            || order.status === 'CANCELLED'
+            || order.status === 'REJECTED';
     }
 
     function isIndividualOrder(order) {
@@ -430,6 +433,18 @@
             return {
                 tone: 'is-danger', urgent: false, title: 'Заявка отменена',
                 text: 'По этому заказу ничего делать не нужно.', action: null
+            };
+        }
+        if (order.status === 'REJECTED') {
+            const reason = String(order.manager_notes || '').trim();
+            return {
+                tone: 'is-danger',
+                urgent: false,
+                title: 'Заявка отклонена',
+                text: reason
+                    ? `Причина: ${reason}`
+                    : 'Диспетчер отклонил заявку. Можно оформить новую заявку или связаться с диспетчером.',
+                action: null
             };
         }
 
@@ -738,7 +753,7 @@
                 <div class="cab-empty">
                     <p class="cab-kicker">Архив</p>
                     <h3>История аренды пока пуста</h3>
-                    <p>Здесь появятся завершённые и отменённые заказы с документами по каждой сделке.</p>
+                    <p>Здесь появятся завершённые, отменённые и отклонённые заказы с документами по каждой сделке.</p>
                 </div>
             `;
         }
