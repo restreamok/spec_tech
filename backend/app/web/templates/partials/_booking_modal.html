@@ -49,6 +49,14 @@
                         <label for="modalHours">Количество часов <span class="req">*</span></label>
                         <select id="modalHours" onchange="recalculateEstimate()"></select>
                     </div>
+                    <div class="field" id="modalQuantityField">
+                        <label for="modalQuantity">Количество единиц</label>
+                        <input type="number" id="modalQuantity" min="1" max="1" value="1" step="1" onchange="recalculateEstimate()">
+                        <p class="field-note" id="modalQuantityNote">В парке 1 ед.</p>
+                    </div>
+                    <div class="field field-full" id="modalAvailabilityField" hidden>
+                        <p id="modalAvailabilityText" class="field-note" role="status" aria-live="polite"></p>
+                    </div>
                     <div class="field" id="modalDeliveryTimeField">
                         <label for="modalDeliveryTime">Время подачи <span class="req">*</span></label>
                         <select id="modalDeliveryTime" required>

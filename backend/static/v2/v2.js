@@ -70,6 +70,27 @@
         return fetch(url, request);
     }
 
+    async function checkAvailability(params) {
+        const query = new URLSearchParams();
+        Object.keys(params || {}).forEach(function (key) {
+            const value = params[key];
+            if (value !== undefined && value !== null && value !== '') {
+                query.set(key, String(value));
+            }
+        });
+        const response = await apiFetch('/api/v1/orders/check-availability?' + query.toString());
+        if (!response.ok) {
+            let body = null;
+            try {
+                body = await response.json();
+            } catch (error) {
+                /* not json */
+            }
+            throw new Error(apiErrorMessage(body, 'Не удалось проверить занятость техники'));
+        }
+        return response.json();
+    }
+
     async function fetchAllOrders(pageSize) {
         const size = pageSize || 100;
         const items = [];
@@ -552,7 +573,8 @@
             totalPerShift: cartTotalPerShift,
             updateUI: updateCartUI,
             has: cartHas
-        }
+        },
+        checkAvailability: checkAvailability
     };
 
     window.showToast = showToast;
@@ -564,6 +586,7 @@
     window.downloadFileWithAuth = downloadFileWithAuth;
     window.openFileWithAuth = openFileWithAuth;
     window.updateAuthUI = updateAuthUI;
+    window.checkAvailability = checkAvailability;
     window.logout = logout;
     window.escapeHtml = escapeHtml;
     window.getPluralWord = getPluralWord;

@@ -11,6 +11,12 @@
     const endInput = document.getElementById('modalEndDate');
     const deliveryTimeInput = document.getElementById('modalDeliveryTime');
     const deliveryTimeField = document.getElementById('modalDeliveryTimeField');
+    const quantityInput = document.getElementById('modalQuantity');
+    const availabilityField = document.getElementById('modalAvailabilityField');
+    const availabilityText = document.getElementById('modalAvailabilityText');
+    let availabilityTimer = null;
+    let availabilityRequest = 0;
+    let lastAvailability = null;
 
     if (window.STA && window.STA.datepicker) {
         window.STA.datepicker.attach(startInput);
@@ -53,6 +59,106 @@
         return Math.min(12, Math.max(2, Math.floor((20 * 60 - minutesOf(startTime)) / 60)));
     }
 
+    function currentQuantity() {
+        if (!quantityInput) return 1;
+        const max = Math.max(1, Number(quantityInput.max) || 1);
+        return Math.min(Math.max(1, Number(quantityInput.value) || 1), max);
+    }
+
+    function buildAvailabilityParams() {
+        const equipmentId = Number(document.getElementById('modalEquipId').value) || 0;
+        if (!equipmentId || !startInput.value) return null;
+
+        if (rentalModeInput.value === 'HOURLY') {
+            if (!startTimeSelect.value || !hoursSelect.value) return null;
+            return {
+                equipment_id: equipmentId,
+                start_date: startInput.value,
+                end_date: startInput.value,
+                rental_mode: 'HOURLY',
+                start_time: startTimeSelect.value,
+                hours_count: Number(hoursSelect.value) || 2,
+                quantity: currentQuantity()
+            };
+        }
+
+        if (!endInput.value || endInput.value < startInput.value) return null;
+        return {
+            equipment_id: equipmentId,
+            start_date: startInput.value,
+            end_date: endInput.value,
+            rental_mode: 'SHIFT',
+            quantity: currentQuantity()
+        };
+    }
+
+    function showAvailability(message, tone) {
+        if (!availabilityField || !availabilityText) return;
+        if (!message) {
+            availabilityField.hidden = true;
+            availabilityText.textContent = '';
+            return;
+        }
+        availabilityField.hidden = false;
+        availabilityText.textContent = message;
+        availabilityText.style.fontWeight = '600';
+        availabilityText.style.padding = '9px 11px';
+        availabilityText.style.borderRadius = '8px';
+        availabilityText.style.margin = '0';
+        if (tone === 'ok') {
+            availabilityText.style.color = '#1b6b3a';
+            availabilityText.style.background = '#eaf7ef';
+        } else if (tone === 'bad') {
+            availabilityText.style.color = '#9b1c1c';
+            availabilityText.style.background = '#fff1f0';
+        } else {
+            availabilityText.style.color = '#665200';
+            availabilityText.style.background = '#fff8e1';
+        }
+    }
+
+    async function refreshAvailability(force) {
+        const params = buildAvailabilityParams();
+        if (!params) {
+            lastAvailability = null;
+            showAvailability('', null);
+            return null;
+        }
+
+        const requestId = ++availabilityRequest;
+        showAvailability('Проверяем занятость на выбранное время…', 'wait');
+        try {
+            const result = await window.STA.checkAvailability(params);
+            if (requestId !== availabilityRequest) return lastAvailability;
+            lastAvailability = result;
+            if (result.available) {
+                showAvailability(
+                    `Свободно ${result.available_units} из ${result.units_count} ед. на выбранное время.`,
+                    'ok'
+                );
+            } else {
+                showAvailability(
+                    `На выбранное время свободно ${result.available_units} из ${result.units_count} ед. `
+                    + `Уменьшите количество или выберите другое время.`,
+                    'bad'
+                );
+            }
+            return result;
+        } catch (error) {
+            if (requestId !== availabilityRequest) return lastAvailability;
+            lastAvailability = null;
+            showAvailability('Не удалось проверить занятость. Проверим ещё раз при отправке заявки.', 'wait');
+            return null;
+        }
+    }
+
+    function scheduleAvailabilityCheck() {
+        if (availabilityTimer) window.clearTimeout(availabilityTimer);
+        availabilityTimer = window.setTimeout(() => {
+            refreshAvailability(true);
+        }, 250);
+    }
+
     function renderHourOptions(preferred) {
         const limit = hoursLimit(startTimeSelect.value);
         const previous = preferred !== undefined ? Number(preferred) : (Number(hoursSelect.value) || 2);
@@ -85,6 +191,7 @@
     startTimeSelect.addEventListener('change', () => {
         renderHourOptions();
         recalculateEstimate();
+        scheduleAvailabilityCheck();
     });
 
     function setRentalMode(mode) {
@@ -123,6 +230,9 @@
             }
         }
         recalculateEstimate();
+        if (!modal.classList.contains('hidden')) {
+            scheduleAvailabilityCheck();
+        }
     }
 
     function open(data) {
@@ -169,6 +279,13 @@
         document.getElementById('modalContactName').value = user.full_name_or_company || '';
         document.getElementById('modalContactPhone').value = user.phone || '';
 
+        const unitsCount = Math.max(1, Number(data.units_count) || 1);
+        quantityInput.max = String(unitsCount);
+        quantityInput.value = '1';
+        document.getElementById('modalQuantityNote').textContent = 'В парке ' + unitsCount + ' ед.';
+        lastAvailability = null;
+        showAvailability('', null);
+
         if (window.STA && window.STA.formValidation) {
             window.STA.formValidation.clearForm(form);
         }
@@ -192,6 +309,7 @@
         recalculateEstimate();
         modal.classList.remove('hidden');
         document.body.style.overflow = 'hidden';
+        scheduleAvailabilityCheck();
     }
 
     function close() {
@@ -211,6 +329,7 @@
         const shiftPrice = parseFloat(document.getElementById('modalPricePerShift').value) || 0;
         const hourPrice = parseFloat(document.getElementById('modalPricePerHour').value) || 0;
         const delivPrice = parseFloat(document.getElementById('modalDeliveryPrice').value) || 0;
+        const quantity = currentQuantity();
 
         if (!startStr) return;
 
@@ -245,11 +364,11 @@
                 + String(endMinutes % 60).padStart(2, '0');
 
             workCost = hourPrice * hours;
-            countEl.textContent = hours + ' ч';
+            countEl.textContent = hours + ' ч' + (quantity > 1 ? ' × ' + quantity + ' ед.' : '');
             unitEl.textContent = startTimeSelect.value + '–' + endTime;
-            costEl.textContent = workCost.toFixed(2) + ' BYN';
+            costEl.textContent = (workCost * quantity).toFixed(2) + ' BYN';
 
-            const saving = Math.max(0, workCost - shiftPrice);
+            const saving = Math.max(0, workCost - shiftPrice) * quantity;
             savingsRow.hidden = saving <= 0;
             savingsEl.textContent = saving.toFixed(2) + ' BYN';
         } else {
@@ -266,16 +385,17 @@
 
             const shifts = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
             workCost = shifts * shiftPrice;
-            countEl.textContent = shifts + ' ' + (shifts === 1 ? 'смена' : 'смены');
+            countEl.textContent = shifts + ' ' + (shifts === 1 ? 'смена' : 'смены')
+                + (quantity > 1 ? ' × ' + quantity + ' ед.' : '');
             unitEl.textContent = (shifts * 8) + ' ч';
-            costEl.textContent = workCost.toFixed(2) + ' BYN';
+            costEl.textContent = (workCost * quantity).toFixed(2) + ' BYN';
             savingsRow.hidden = true;
         }
 
-        const total = workCost + delivPrice;
+        const total = workCost * quantity + delivPrice * quantity;
         const vat = total * 20 / 120;
 
-        document.getElementById('calcDeliveryCost').textContent = delivPrice.toFixed(2) + ' BYN';
+        document.getElementById('calcDeliveryCost').textContent = (delivPrice * quantity).toFixed(2) + ' BYN';
         document.getElementById('calcTotalCost').textContent = total.toFixed(2) + ' BYN';
         document.getElementById('calcVatAmount').textContent = vat.toFixed(2) + ' BYN';
     }
@@ -327,6 +447,16 @@
             if (!validation.valid) return;
         }
 
+        const availability = await refreshAvailability(true);
+        if (availability && !availability.available) {
+            toast(
+                'На выбранное время свободно ' + availability.available_units + ' из '
+                + availability.units_count + ' ед. Уменьшите количество или выберите другое время.',
+                'error'
+            );
+            return;
+        }
+
         submitBtn.disabled = true;
         submitBtn.textContent = 'Оформление...';
 
@@ -346,6 +476,7 @@
 
         const item = {
             equipment_id: equipId,
+            quantity: currentQuantity(),
             rental_mode: rentalMode,
             start_date: startDate,
             without_operator: withoutOp
@@ -416,6 +547,11 @@
             setDate(endInput, startInput.value);
         }
         recalculateEstimate();
+        scheduleAvailabilityCheck();
+    });
+
+    [endInput, hoursSelect, quantityInput].forEach((element) => {
+        element.addEventListener('change', scheduleAvailabilityCheck);
     });
 
     modal.addEventListener('click', (event) => {

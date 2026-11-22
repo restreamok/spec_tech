@@ -64,6 +64,7 @@
                         data-without-op="{{ 'true' if equipment.allow_without_operator else 'false' }}"
                         data-required-doc="{{ equipment.operator_required_doc or '' }}"
                         data-category="{{ equipment.category.name if equipment.category else 'Спецтехника' }}"
+                        data-units="{{ equipment.units_count }}"
                         data-image="{{ equipment|equipment_image }}">
                     В корзину
                 </button>
@@ -156,7 +157,8 @@
                                 data-delivery="{{ eq.delivery_type.value if eq.delivery_type else '' }}"
                                 data-without-op="{{ 'true' if eq.allow_without_operator else 'false' }}"
                                 data-required-doc="{{ eq.operator_required_doc or '' }}"
-                                data-category="{{ eq.category.name if eq.category else 'Спецтехника' }}">Выбрать даты</button>
+                                data-category="{{ eq.category.name if eq.category else 'Спецтехника' }}"
+                                data-units="{{ eq.units_count }}">Выбрать даты</button>
                     </div>
                 </div>
             </article>
@@ -193,6 +195,7 @@
                 allow_without_operator: dataset.withoutOp === 'true',
                 required_doc: dataset.requiredDoc || '',
                 status: dataset.status,
+                units_count: Number(dataset.units || 1),
                 category_name: dataset.category || 'Спецтехника'
             };
         }
@@ -235,6 +238,7 @@
                 allow_without_operator: button.dataset.withoutOp === 'true',
                 required_doc: button.dataset.requiredDoc,
                 category: button.dataset.category,
+                units_count: Number(button.dataset.units || 1),
                 image: button.dataset.image
             });
             syncState();

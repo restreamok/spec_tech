@@ -1,6 +1,50 @@
 {% extends "base_v2.html" %}
 {% block title %}Диспетчерская парка спецтехники — СпецТехАренда{% endblock %}
 
+{% block styles %}
+<style>
+    .queue-card.has-conflict {
+        border: 1px solid #c53030;
+        box-shadow: 0 0 0 3px rgba(197, 48, 48, 0.12);
+    }
+    .queue-alert {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 8px 0 10px;
+        padding: 11px 13px;
+        border: 1px solid #f0b4b4;
+        border-radius: 10px;
+        background: #fff1f0;
+        color: #9b1c1c;
+        font-size: 13px;
+        line-height: 1.45;
+    }
+    .queue-alert strong {
+        font-size: 13.5px;
+        letter-spacing: 0.01em;
+    }
+    .queue-alert.is-danger {
+        border-color: #e08a8a;
+        background: #ffe3e3;
+    }
+    .queue-items > div {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .tab-count.is-danger {
+        background: #c53030;
+        color: #fff;
+        animation: conflictPulse 1.8s ease-in-out infinite;
+    }
+    @keyframes conflictPulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(197, 48, 48, 0.45); }
+        50% { box-shadow: 0 0 0 6px rgba(197, 48, 48, 0); }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container workspace">
 
@@ -90,6 +134,7 @@
         <button type="button" role="tab" onclick="switchTab('ordersTab')" id="tabBtnOrders" class="ws-tab is-active" aria-selected="true">
             <span>Оперативные заявки</span>
             <span id="tabPendingBadge" class="tab-count">0</span>
+            <span id="tabConflictBadge" class="tab-count is-danger" hidden title="Заявки на одну технику в пересекающееся время">⚠ 0</span>
         </button>
         <button type="button" role="tab" onclick="switchTab('timelineTab')" id="tabBtnTimeline" class="ws-tab" aria-selected="false">
             <span>Шахматка занятости</span>
@@ -153,6 +198,7 @@
                     <tr>
                         <th>Машина / Модель</th>
                         <th>Категория</th>
+                        <th>Единиц</th>
                         <th>Доставка</th>
                         <th>Тариф</th>
                         <th>Статус</th>
@@ -161,7 +207,7 @@
                     </tr>
                 </thead>
                 <tbody id="fleetTableBody">
-                    <tr><td colspan="7" class="muted">Загрузка автопарка...</td></tr>
+                    <tr><td colspan="8" class="muted">Загрузка автопарка...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -405,6 +451,11 @@
                             <option value="MAINTENANCE">На ТО / ремонте</option>
                             <option value="ARCHIVED">Архив</option>
                         </select>
+                    </div>
+                    <div class="field">
+                        <label for="equipUnitsCount">Количество единиц</label>
+                        <input type="number" id="equipUnitsCount" min="1" max="999" step="1" value="1">
+                        <p class="field-note">Сколько одинаковых машин этой модели в парке</p>
                     </div>
                     <div class="field field-full">
                         <label for="equipDescription">Описание <span class="req">*</span></label>
@@ -736,6 +787,196 @@
         'REJECTED': 'Отклонено'
     };
 
+    // Заявки, которые ещё «живые» с точки зрения распределения техники.
+    const CONFLICT_ACTIVE_STATUSES = ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'IN_PROGRESS'];
+    const CONFLICT_NEARBY_MS = 2 * 60 * 60 * 1000; // 2 часа
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    function itemInterval(item) {
+        if (!item || !item.start_date) return null;
+        const startBase = new Date(String(item.start_date) + 'T00:00:00');
+        if (Number.isNaN(startBase.getTime())) return null;
+
+        const isHourly = (item.rental_mode || 'SHIFT') === 'HOURLY';
+        let start = startBase.getTime();
+        let end;
+
+        if (isHourly) {
+            if (!item.start_time) return null;
+            const parts = String(item.start_time).split(':');
+            const hours = Number(parts[0]) || 0;
+            const minutes = Number(parts[1]) || 0;
+            start += (hours * 60 + minutes) * 60 * 1000;
+            const duration = Math.max(1, Number(item.hours_count) || 2);
+            end = start + duration * 60 * 60 * 1000;
+        } else {
+            const endBase = new Date(String(item.end_date || item.start_date) + 'T00:00:00');
+            if (Number.isNaN(endBase.getTime())) return null;
+            end = endBase.getTime() + DAY_MS;
+        }
+
+        return {
+            equipmentId: Number(item.equipment_id),
+            start,
+            end,
+            isHourly
+        };
+    }
+
+    function itemQuantity(item) {
+        return Math.max(1, Number(item && item.quantity) || 1);
+    }
+
+    function formatIntervalLabel(entry) {
+        const dateFmt = (value) => {
+            const date = new Date(value);
+            return date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+        };
+        if (entry.isHourly) {
+            const start = new Date(entry.start);
+            const end = new Date(entry.end);
+            const time = (date) => String(date.getHours()).padStart(2, '0') + ':'
+                + String(date.getMinutes()).padStart(2, '0');
+            return dateFmt(entry.start) + ' ' + time(start) + '–' + time(end);
+        }
+        return formatIntervalLabelRange(entry.start, entry.end);
+    }
+
+    function formatIntervalLabelRange(start, end) {
+        const fmt = (value) => new Date(value).toLocaleDateString('ru-RU', {
+            day: '2-digit',
+            month: '2-digit'
+        });
+        // Смена занимает день целиком: end — это полночь следующего дня.
+        return fmt(start) + '–' + fmt(end - 1);
+    }
+
+    function computeDispatcherConflicts(orders) {
+        const byEquipment = new Map();
+
+        (orders || []).forEach(order => {
+            if (!CONFLICT_ACTIVE_STATUSES.includes(order.status)) return;
+            (order.items || []).forEach(item => {
+                const interval = itemInterval(item);
+                if (!interval) return;
+                const key = interval.equipmentId;
+                if (!byEquipment.has(key)) byEquipment.set(key, []);
+                byEquipment.get(key).push({
+                    orderId: Number(order.id),
+                    orderNumber: order.order_number || String(order.id),
+                    equipmentName: (item.equipment && item.equipment.name) || 'Техника',
+                    unitsCount: Math.max(1, Number(item.equipment && item.equipment.units_count) || 1),
+                    quantity: itemQuantity(item),
+                    start: interval.start,
+                    end: interval.end,
+                    isHourly: interval.isHourly
+                });
+            });
+        });
+
+        const byOrder = new Map();
+        const addAlert = (orderId, alert) => {
+            if (!byOrder.has(orderId)) byOrder.set(orderId, []);
+            const list = byOrder.get(orderId);
+            const duplicate = list.some(existing => existing.key === alert.key);
+            if (!duplicate) list.push(alert);
+        };
+
+        byEquipment.forEach(entries => {
+            for (let i = 0; i < entries.length; i += 1) {
+                for (let j = i + 1; j < entries.length; j += 1) {
+                    const first = entries[i];
+                    const second = entries[j];
+                    if (first.orderId === second.orderId) continue;
+
+                    const overlap = first.start < second.end && second.start < first.end;
+                    const gap = Math.max(first.start - second.end, second.start - first.end);
+                    const nearby = !overlap && gap >= 0 && gap <= CONFLICT_NEARBY_MS;
+                    if (!overlap && !nearby) continue;
+
+                    const name = first.equipmentName || second.equipmentName;
+                    const labelFirst = formatIntervalLabel(first);
+                    const labelSecond = formatIntervalLabel(second);
+                    const capacityShort = (first.quantity + second.quantity) > Math.max(first.unitsCount, second.unitsCount);
+
+                    if (overlap) {
+                        const capacityNote = capacityShort
+                            ? ` Суммарно нужно ${first.quantity + second.quantity} ед., в парке ${Math.max(first.unitsCount, second.unitsCount)}.`
+                            : '';
+                        addAlert(first.orderId, {
+                            key: 'overlap:' + second.orderId + ':' + name,
+                            equipmentName: name,
+                            text: `Пересечение по времени с заявкой #${second.orderNumber} (${labelSecond}).`
+                                + ` В этой заявке: ${first.quantity} ед., там: ${second.quantity} ед.${capacityNote}`,
+                            tone: capacityShort ? 'danger' : 'warn'
+                        });
+                        addAlert(second.orderId, {
+                            key: 'overlap:' + first.orderId + ':' + name,
+                            equipmentName: name,
+                            text: `Пересечение по времени с заявкой #${first.orderNumber} (${labelFirst}).`
+                                + ` В этой заявке: ${second.quantity} ед., там: ${first.quantity} ед.${capacityNote}`,
+                            tone: capacityShort ? 'danger' : 'warn'
+                        });
+                    } else {
+                        addAlert(first.orderId, {
+                            key: 'nearby:' + second.orderId + ':' + name,
+                            equipmentName: name,
+                            text: `Следующая заявка #${second.orderNumber} на эту технику начинается в пределах 2 часов после окончания текущей (${labelSecond}).`,
+                            tone: 'warn'
+                        });
+                        addAlert(second.orderId, {
+                            key: 'nearby:' + first.orderId + ':' + name,
+                            equipmentName: name,
+                            text: `Предыдущая заявка #${first.orderNumber} на эту технику заканчивается в пределах 2 часов до начала текущей (${labelFirst}).`,
+                            tone: 'warn'
+                        });
+                    }
+                }
+            }
+        });
+
+        return byOrder;
+    }
+
+    function formatItemPeriod(item) {
+        if ((item.rental_mode || 'SHIFT') === 'HOURLY') {
+            const base = new Date(String(item.start_date) + 'T00:00:00').getTime();
+            const parts = String(item.start_time || '00:00').split(':');
+            const start = base + ((Number(parts[0]) || 0) * 60 + (Number(parts[1]) || 0)) * 60 * 1000;
+            const hours = Math.max(1, Number(item.hours_count) || 2);
+            const end = start + hours * 60 * 60 * 1000;
+            const time = (value) => String(value.getHours()).padStart(2, '0') + ':'
+                + String(value.getMinutes()).padStart(2, '0');
+            return new Date(start).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
+                + ' ' + time(new Date(start)) + '–' + time(new Date(end)) + ' (' + hours + ' ч)';
+        }
+        const start = new Date(String(item.start_date) + 'T00:00:00').getTime();
+        const end = new Date(String(item.end_date || item.start_date) + 'T00:00:00').getTime() + DAY_MS;
+        return formatIntervalLabelRange(start, end);
+    }
+
+    function orderItemsHtml(order) {
+        const items = order.items || [];
+        if (!items.length) return '';
+        const rows = items.map(item => {
+            const name = escapeHtml((item.equipment && item.equipment.name) || 'Техника');
+            const quantity = itemQuantity(item);
+            return `<div><b>${name}</b> × ${quantity} ед. · ${formatItemPeriod(item)}</div>`;
+        }).join('');
+        return `<div class="queue-meta queue-items"><div><b>Состав заявки</b>${rows}</div></div>`;
+    }
+
+    function updateConflictBadge(conflictsByOrder) {
+        const badge = document.getElementById('tabConflictBadge');
+        if (!badge) return;
+        const count = conflictsByOrder.size;
+        badge.hidden = count === 0;
+        badge.textContent = '⚠ ' + count;
+        badge.title = count
+            ? 'Заявки на одну технику в пересекающееся время или с разрывом в пределах 2 часов: ' + count
+            : 'Конфликтов нет';
+    }
+
     async function refreshDashboard() {
         const user = getCurrentUser();
         if (!user || (user.role !== 'ADMIN' && user.role !== 'MANAGER')) {
@@ -821,6 +1062,9 @@
 
     function renderDispatcherOrders() {
         const container = document.getElementById('dispatcherOrdersList');
+        const conflictsByOrder = computeDispatcherConflicts(cachedOrders);
+        updateConflictBadge(conflictsByOrder);
+
         let filtered = cachedOrders;
         if (currentStatusFilter) {
             filtered = cachedOrders.filter(o => o.status === currentStatusFilter);
@@ -832,6 +1076,13 @@
         }
 
         container.innerHTML = filtered.map(ord => {
+            const conflicts = conflictsByOrder.get(Number(ord.id)) || [];
+            const conflictAlertsHtml = conflicts.length
+                ? `<div class="queue-alert${conflicts.some(c => c.tone === 'danger') ? ' is-danger' : ''}">
+                        <strong>⚠ Возможен конфликт бронирования</strong>
+                        ${conflicts.map(alert => `<span>«${escapeHtml(alert.equipmentName)}»: ${escapeHtml(alert.text)}</span>`).join('')}
+                   </div>`
+                : '';
             let actionsHtml = '';
             if (ord.status === 'UNDER_REVIEW' || ord.status === 'PENDING') {
                 actionsHtml = `
@@ -955,7 +1206,7 @@
             }).join('');
 
             return `
-                <div class="queue-card">
+                <div class="queue-card${conflicts.length ? ' has-conflict' : ''}">
                     <div class="queue-head">
                         <div class="queue-head-main">
                             <h4 class="order-number">#${orderNumEsc}</h4>
@@ -967,11 +1218,15 @@
                         </div>
                     </div>
 
+                    ${conflictAlertsHtml}
+
                     <div class="queue-meta">
                         <div><b>Объект</b>${siteAddressEsc}</div>
                         <div><b>Подача</b>${new Date(ord.delivery_datetime).toLocaleString('ru-RU')}</div>
                         <div><b>Контакт</b>${contactNameEsc} (${contactPhoneEsc})</div>
                     </div>
+
+                    ${orderItemsHtml(ord)}
 
                     ${inspectionHtml}
 
@@ -1487,7 +1742,7 @@
 
             fleetEquipmentCache = items;
             if (!items.length) {
-                tbody.innerHTML = '<tr><td colspan="7" class="muted">В парке пока нет техники. Добавьте первую машину.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" class="muted">В парке пока нет техники. Добавьте первую машину.</td></tr>';
                 return;
             }
 
@@ -1517,6 +1772,7 @@
                             ${eq.main_image_url ? '<span class="badge is-dark" style="margin-left:6px;">фото</span>' : ''}
                         </td>
                         <td>${escapeHtml(eq.category ? eq.category.name : '—')}</td>
+                        <td class="num">${Number(eq.units_count || 1)}</td>
                         <td>${eq.delivery_type === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом'}</td>
                         <td class="num">${Number(eq.price_per_shift || 0).toFixed(2)} BYN</td>
                         <td>${statusBadge}</td>
@@ -1527,7 +1783,7 @@
             }).join('');
         } catch(e) {
             console.error(e);
-            tbody.innerHTML = `<tr><td colspan="7" class="text-danger">${escapeHtml(e.message)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="text-danger">${escapeHtml(e.message)}</td></tr>`;
         }
     }
 
@@ -1748,6 +2004,7 @@
         document.getElementById('equipmentModalTitle').textContent = eq ? `Редактирование: ${eq.name}` : 'Добавление техники';
         document.getElementById('equipSubmitBtn').textContent = eq ? 'Сохранить изменения' : 'Добавить технику';
         document.getElementById('equipStatus').value = eq ? eq.status : 'AVAILABLE';
+        document.getElementById('equipUnitsCount').value = eq && eq.units_count ? eq.units_count : 1;
         document.getElementById('equipHasOperator').checked = eq ? Boolean(eq.has_operator) : true;
         document.getElementById('equipAllowWithoutOperator').checked = Boolean(eq && eq.allow_without_operator);
 
@@ -1821,7 +2078,8 @@
             allow_without_operator: document.getElementById('equipAllowWithoutOperator').checked,
             operator_required_doc: document.getElementById('equipOperatorDoc').value.trim() || null,
             specifications: specifications,
-            status: document.getElementById('equipStatus').value
+            status: document.getElementById('equipStatus').value,
+            units_count: Math.max(1, Number(document.getElementById('equipUnitsCount').value) || 1)
         };
 
         const formId = document.getElementById('equipFormId').value;

@@ -58,6 +58,7 @@
                  data-required-doc="{{ eq.operator_required_doc or '' }}"
                  data-category="{{ eq.category.slug if eq.category else '' }}"
                  data-category-name="{{ eq.category.name if eq.category else 'Спецтехника' }}"
+                 data-units="{{ eq.units_count }}"
                  data-image="{{ eq|equipment_image }}"
                  data-search="{{ (eq.name ~ ' ' ~ (eq|spec_summary) ~ ' ' ~ (eq.category.name if eq.category else ''))|lower }}">
             <a class="eq-media" href="/equipment/{{ eq.id }}" aria-label="{{ eq.name }} — подробнее">
@@ -139,6 +140,7 @@
                 status: card.dataset.status,
                 category: card.dataset.category,
                 category_name: card.dataset.categoryName,
+                units_count: Number(card.dataset.units || 1),
                 image: card.dataset.image
             };
         }
@@ -242,6 +244,7 @@
                 allow_without_operator: data.allow_without_operator,
                 required_doc: data.required_doc,
                 category: data.category_name,
+                units_count: data.units_count || 1,
                 image: data.image
             });
             if (result) {

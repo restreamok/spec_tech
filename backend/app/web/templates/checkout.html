@@ -210,7 +210,9 @@
                 start_date: isoDate(tomorrow),
                 end_date: isoDate(dayAfter),
                 start_time: '10:00',
-                hours_count: 4
+                hours_count: 4,
+                quantity: 1,
+                availability: null
             };
         }
 
@@ -247,16 +249,17 @@
         }
 
         function costFor(item, schedule) {
+            const quantity = Math.max(1, Number(schedule.quantity) || 1);
             if (schedule.mode === 'HOURLY') {
                 const hours = clampHours(schedule.start_time, schedule.hours_count);
-                const work = (Number(item.price_hour) || 0) * hours;
-                const saving = Math.max(0, work - (Number(item.price) || 0));
-                return { work, saving, hours };
+                const work = (Number(item.price_hour) || 0) * hours * quantity;
+                const saving = Math.max(0, work - (Number(item.price) || 0) * quantity);
+                return { work, saving, hours, quantity };
             }
             const start = new Date(schedule.start_date);
             const end = new Date(schedule.end_date);
             const shifts = end < start ? 0 : Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
-            return { work: (Number(item.price) || 0) * shifts, saving: 0, shifts };
+            return { work: (Number(item.price) || 0) * shifts * quantity, saving: 0, shifts, quantity };
         }
 
         function makeField(labelText, id) {
@@ -267,6 +270,111 @@
             if (id) label.htmlFor = id;
             field.appendChild(label);
             return field;
+        }
+
+        const availabilityTimers = new Map();
+        const availabilityRequestSeq = new Map();
+
+        function buildAvailabilityParams(item, schedule) {
+            if (!schedule || !schedule.start_date) return null;
+            if (schedule.mode === 'HOURLY') {
+                if (!schedule.start_time || !schedule.hours_count) return null;
+                return {
+                    equipment_id: Number(item.id),
+                    start_date: schedule.start_date,
+                    end_date: schedule.start_date,
+                    rental_mode: 'HOURLY',
+                    start_time: schedule.start_time,
+                    hours_count: clampHours(schedule.start_time, schedule.hours_count),
+                    quantity: Math.max(1, Number(schedule.quantity) || 1)
+                };
+            }
+            if (!schedule.end_date || schedule.end_date < schedule.start_date) return null;
+            return {
+                equipment_id: Number(item.id),
+                start_date: schedule.start_date,
+                end_date: schedule.end_date,
+                rental_mode: 'SHIFT',
+                quantity: Math.max(1, Number(schedule.quantity) || 1)
+            };
+        }
+
+        function renderAvailabilityNote(noteEl, message, tone) {
+            if (!noteEl) return;
+            if (!message) {
+                noteEl.hidden = true;
+                noteEl.textContent = '';
+                return;
+            }
+            noteEl.hidden = false;
+            noteEl.textContent = message;
+            noteEl.style.fontWeight = '600';
+            noteEl.style.padding = '8px 10px';
+            noteEl.style.borderRadius = '8px';
+            if (tone === 'ok') {
+                noteEl.style.color = '#1b6b3a';
+                noteEl.style.background = '#eaf7ef';
+            } else if (tone === 'bad') {
+                noteEl.style.color = '#9b1c1c';
+                noteEl.style.background = '#fff1f0';
+            } else {
+                noteEl.style.color = '#665200';
+                noteEl.style.background = '#fff8e1';
+            }
+        }
+
+        async function checkItemAvailability(item, schedule) {
+            const params = buildAvailabilityParams(item, schedule);
+            if (!params) return null;
+            return window.STA.checkAvailability(params);
+        }
+
+        function queueAvailabilityCheck(item, schedule, noteEl) {
+            if (!schedule) return;
+            const key = Number(item.id);
+            if (availabilityTimers.has(key)) {
+                window.clearTimeout(availabilityTimers.get(key));
+            }
+            const timer = window.setTimeout(async () => {
+                const params = buildAvailabilityParams(item, schedule);
+                if (!params) {
+                    schedule.availability = null;
+                    renderAvailabilityNote(noteEl, '', null);
+                    return;
+                }
+                const requestId = (availabilityRequestSeq.get(key) || 0) + 1;
+                availabilityRequestSeq.set(key, requestId);
+                renderAvailabilityNote(noteEl, 'Проверяем занятость на выбранное время…', 'wait');
+                try {
+                    const result = await window.STA.checkAvailability(params);
+                    if (availabilityRequestSeq.get(key) !== requestId) return;
+                    schedule.availability = result;
+                    if (result.available) {
+                        renderAvailabilityNote(
+                            noteEl,
+                            'Свободно ' + result.available_units + ' из ' + result.units_count
+                            + ' ед. на выбранное время.',
+                            'ok'
+                        );
+                    } else {
+                        renderAvailabilityNote(
+                            noteEl,
+                            'На выбранное время свободно ' + result.available_units + ' из '
+                            + result.units_count + ' ед. Уменьшите количество или выберите другое время.',
+                            'bad'
+                        );
+                    }
+                } catch (error) {
+                    if (availabilityRequestSeq.get(key) !== requestId) return;
+                    schedule.availability = null;
+                    renderAvailabilityNote(
+                        noteEl,
+                        'Не удалось проверить занятость. Проверим ещё раз при отправке заявки.',
+                        'wait'
+                    );
+                }
+            }, 300);
+            availabilityTimers.set(key, timer);
         }
 
         function makeTimeOptions(select, startHour, endHour) {
@@ -389,6 +497,21 @@
                 hoursSelect.id = 'itemHours-' + item.id;
                 hoursField.appendChild(hoursSelect);
 
+                const maxUnits = Math.max(1, Number(item.units_count) || 1);
+                const qtyField = makeField('Количество единиц', 'itemQty-' + item.id);
+                const qtyInput = document.createElement('input');
+                qtyInput.type = 'number';
+                qtyInput.id = 'itemQty-' + item.id;
+                qtyInput.min = '1';
+                qtyInput.max = String(maxUnits);
+                qtyInput.step = '1';
+                qtyInput.value = String(Math.min(maxUnits, Math.max(1, Number(schedule.quantity) || 1)));
+                qtyField.appendChild(qtyInput);
+                const qtyNote = document.createElement('p');
+                qtyNote.className = 'field-note';
+                qtyNote.textContent = 'В парке ' + maxUnits + ' ед.';
+                qtyField.appendChild(qtyNote);
+
                 function fillHoursOptions(preferred) {
                     const limit = hoursLimit(timeSelect.value);
                     const previous = preferred !== undefined
@@ -414,7 +537,7 @@
                 schedule.endInput = endDateInput;
                 schedule.timeInput = timeSelect;
 
-                grid.append(startField, endField, timeField, hoursField);
+                grid.append(startField, endField, timeField, hoursField, qtyField);
 
                 const costRow = document.createElement('div');
                 costRow.className = 'checkout-item-cost';
@@ -425,6 +548,10 @@
                 const savingsNote = document.createElement('p');
                 savingsNote.className = 'savings-note';
                 savingsNote.hidden = true;
+
+                const availabilityNote = document.createElement('p');
+                availabilityNote.className = 'field-note';
+                availabilityNote.hidden = true;
 
                 function applyMode(mode) {
                     schedule.mode = mode;
@@ -452,6 +579,11 @@
                     schedule.start_date = startDateInput.value;
                     schedule.end_date = endDateInput.value;
                     schedule.start_time = timeSelect.value;
+                    schedule.quantity = Math.min(
+                        maxUnits,
+                        Math.max(1, Number(qtyInput.value) || 1)
+                    );
+                    qtyInput.value = String(schedule.quantity);
 
                     const previousHours = Number(hoursSelect.value) || 2;
                     const hours = fillHoursOptions(previousHours);
@@ -463,7 +595,8 @@
                         const endMinutes = startMinutes + hours * 60;
                         const endTime = String(Math.floor(endMinutes / 60)).padStart(2, '0') + ':'
                             + String(endMinutes % 60).padStart(2, '0');
-                        costLabel.textContent = hours + ' ч · ' + schedule.start_time + '–' + endTime;
+                        costLabel.textContent = hours + ' ч · ' + schedule.start_time + '–' + endTime
+                            + (result.quantity > 1 ? ' × ' + result.quantity + ' ед.' : '');
                         savingsNote.hidden = result.saving <= 0;
                         savingsNote.textContent = result.saving > 0
                             ? 'Смена на этот день выгоднее на ' + money(result.saving) + '.'
@@ -472,11 +605,13 @@
                         const shifts = result.shifts || 0;
                         costLabel.textContent = shifts
                             ? shifts + ' ' + (shifts === 1 ? 'смена' : 'смены') + ' · ' + (shifts * 8) + ' ч'
+                                + (result.quantity > 1 ? ' × ' + result.quantity + ' ед.' : '')
                             : 'Проверьте даты';
                         savingsNote.hidden = true;
                     }
                     costValue.textContent = money(result.work);
                     renderSummary();
+                    queueAvailabilityCheck(item, schedule, availabilityNote);
                 }
 
                 shiftBtn.addEventListener('click', () => applyMode('SHIFT'));
@@ -491,6 +626,7 @@
                 endDateInput.addEventListener('change', refresh);
                 timeSelect.addEventListener('change', refresh);
                 hoursSelect.addEventListener('change', refresh);
+                qtyInput.addEventListener('change', refresh);
 
                 const options = document.createElement('div');
                 options.className = 'checkout-item-options';
@@ -538,7 +674,7 @@
                 remove.addEventListener('click', () => STA.cart.remove(item.id));
                 options.appendChild(remove);
 
-                wrapper.append(head, modeRow, grid, costRow, savingsNote, options);
+                wrapper.append(head, modeRow, grid, costRow, savingsNote, availabilityNote, options);
                 list.appendChild(wrapper);
 
                 applyMode(schedule.mode);
@@ -564,14 +700,15 @@
             items.forEach(item => {
                 const schedule = schedules.get(Number(item.id)) || defaultSchedule();
                 const result = costFor(item, schedule);
+                const quantity = Math.max(1, Number(schedule.quantity) || 1);
                 work += result.work;
-                delivery += Number(item.delivery_price) || 0;
+                delivery += (Number(item.delivery_price) || 0) * quantity;
                 if (schedule.mode === 'HOURLY') {
-                    hourlyCount += 1;
-                    hoursTotal += result.hours;
+                    hourlyCount += quantity;
+                    hoursTotal += result.hours * quantity;
                 } else {
-                    shiftCount += 1;
-                    shiftsTotal += result.shifts || 0;
+                    shiftCount += quantity;
+                    shiftsTotal += (result.shifts || 0) * quantity;
                 }
             });
 
@@ -741,6 +878,29 @@
                 }
             }
 
+            submitButton.disabled = true;
+            submitButton.textContent = 'Проверяем занятость...';
+            for (const item of items) {
+                const schedule = schedules.get(Number(item.id));
+                if (!schedule) continue;
+                try {
+                    const availability = await checkItemAvailability(item, schedule);
+                    if (availability && !availability.available) {
+                        showToast(
+                            'На выбранное время для «' + (item.name || 'техники') + '» свободно '
+                            + availability.available_units + ' из ' + availability.units_count
+                            + ' ед. Уменьшите количество или выберите другое время.',
+                            'error'
+                        );
+                        submitButton.disabled = false;
+                        submitButton.textContent = 'Подтвердить заказ';
+                        return;
+                    }
+                } catch (error) {
+                    /* окончательную проверку выполнит сервер при создании заказа */
+                }
+            }
+
             const payloadItems = [];
             for (const item of items) {
                 const schedule = schedules.get(Number(item.id));
@@ -755,6 +915,7 @@
                     }
                     payloadItems.push({
                         equipment_id: Number(item.id),
+                        quantity: Math.max(1, Number(schedule.quantity) || 1),
                         rental_mode: 'SHIFT',
                         start_date: schedule.start_date,
                         end_date: schedule.end_date,
@@ -764,6 +925,7 @@
                     const hours = clampHours(schedule.start_time, schedule.hours_count);
                     payloadItems.push({
                         equipment_id: Number(item.id),
+                        quantity: Math.max(1, Number(schedule.quantity) || 1),
                         rental_mode: 'HOURLY',
                         start_date: schedule.start_date,
                         end_date: schedule.start_date,
