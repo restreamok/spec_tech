@@ -108,3 +108,90 @@ async def send_verification_code(email: str, code: str) -> None:
         build_verification_subject(),
         build_verification_message(code),
     )
+
+
+ORDER_STATUS_LABELS = {
+    "PENDING": "ожидает рассмотрения",
+    "UNDER_REVIEW": "на проверке документов",
+    "APPROVED": "одобрена, техника забронирована",
+    "IN_PROGRESS": "техника на объекте, аренда началась",
+    "COMPLETED": "аренда завершена",
+    "REJECTED": "отклонена",
+    "CANCELLED": "отменена",
+}
+
+
+def build_order_status_subject(order, status_value: str) -> str:
+    label = ORDER_STATUS_LABELS.get(status_value, status_value)
+    return f"СпецТехАренда: заявка {order.order_number} — {label}"
+
+
+def build_order_status_message(order, previous_status: str | None, status_value: str) -> str:
+    label = ORDER_STATUS_LABELS.get(status_value, status_value)
+    user = getattr(order, "user", None)
+    greeting_name = getattr(user, "full_name_or_company", None) or "клиент"
+    previous_label = ORDER_STATUS_LABELS.get(previous_status or "", previous_status)
+
+    lines = [
+        f"Здравствуйте, {greeting_name}!",
+        "",
+        f"Статус заявки {order.order_number} изменился: {label}.",
+    ]
+    if previous_status and previous_status != status_value:
+        lines.append(f"Предыдущий статус: {previous_label}.")
+
+    lines.extend(
+        [
+            "",
+            f"Объект: {order.site_address}",
+            f"Подача техники: {order.delivery_datetime}",
+            "",
+            "Состав заявки:",
+        ]
+    )
+    for item in getattr(order, "items", []) or []:
+        equipment = getattr(item, "equipment", None)
+        name = getattr(equipment, "name", None) or f"Техника #{item.equipment_id}"
+        quantity = max(1, int(getattr(item, "quantity", 1) or 1))
+        lines.append(
+            f"- {name} × {quantity} ед., {item.start_date} — {item.end_date}"
+        )
+
+    if status_value == "REJECTED" and getattr(order, "manager_notes", None):
+        lines.extend(["", f"Причина отклонения: {order.manager_notes}"])
+
+    lines.extend(
+        [
+            "",
+            "Подробности и документы доступны в личном кабинете: /cabinet",
+            "",
+            "Это автоматическое письмо, отвечать на него не нужно.",
+        ]
+    )
+    return "\n".join(lines)
+
+
+async def send_order_status_notification(order, previous_status: str | None = None) -> None:
+    """Отправляет письмо клиенту о смене статуса заказа.
+
+    Ошибка почты не должна откатывать изменение статуса: пишем предупреждение
+    в лог и продолжаем. Провайдер выбирается настройкой EMAIL_PROVIDER
+    (console для демо, smtp для реальной отправки).
+    """
+    user = getattr(order, "user", None)
+    email = getattr(user, "email", None)
+    if not email:
+        return
+    status_value = order.status.value if hasattr(order.status, "value") else str(order.status)
+    try:
+        await get_email_provider().send(
+            email,
+            build_order_status_subject(order, status_value),
+            build_order_status_message(order, previous_status, status_value),
+        )
+    except Exception:
+        logger.exception(
+            "Не удалось отправить письмо о статусе заказа %s на %s",
+            getattr(order, "order_number", order.id),
+            email,
+        )

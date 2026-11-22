@@ -26,6 +26,7 @@ from app.services.booking import (
     slot_from_item,
     slots_conflict,
 )
+from app.services.email import send_order_status_notification
 from app.services.pricing import (
     RentalTermsError,
     calculate_item_pricing,
@@ -198,8 +199,28 @@ async def find_booking_conflict(
 ) -> Optional[int]:
     """Ищет активное бронирование, пересекающееся со слотом.
 
+    Совместимость: считает, что у модели одна единица. Для моделей с
+    несколькими единицами используйте `booked_units_for_slot`.
+    """
+    booked, conflict_id = await booked_units_for_slot(
+        db, equipment_id, slot, exclude_order_id
+    )
+    if booked >= 1:
+        return conflict_id if conflict_id is not None else -1
+    return None
+
+
+async def booked_units_for_slot(
+    db: AsyncSession,
+    equipment_id: int,
+    slot: BookingSlot,
+    exclude_order_id: Optional[int] = None,
+) -> tuple[int, Optional[int]]:
+    """Возвращает количество занятых единиц и id первого конфликтного заказа.
+
     Сначала выбираются позиции с пересечением дат, затем точное правило
-    (смена/час) применяется в Python через `slots_conflict`.
+    (смена/час) применяется в Python через `slots_conflict`. Количество
+    единиц в позиции учитывается через `OrderItem.quantity`.
     """
     query = (
         select(OrderItem)
@@ -215,10 +236,14 @@ async def find_booking_conflict(
         query = query.where(Order.id != exclude_order_id)
 
     res = await db.execute(query)
+    booked_units = 0
+    first_conflict_order_id: Optional[int] = None
     for existing in res.scalars().all():
         if slots_conflict(slot, slot_from_item(existing)):
-            return existing.order_id
-    return None
+            booked_units += max(1, int(existing.quantity or 1))
+            if first_conflict_order_id is None:
+                first_conflict_order_id = existing.order_id
+    return booked_units, first_conflict_order_id
 
 
 async def check_dates_overlap(
@@ -307,6 +332,7 @@ async def calculate_cost(
             CostItemCalculation(
                 equipment_id=equipment.id,
                 equipment_name=equipment.name,
+                quantity=item.quantity,
                 rental_mode=pricing.rental_mode,
                 start_date=pricing.start_date,
                 end_date=pricing.end_date,
@@ -314,15 +340,15 @@ async def calculate_cost(
                 hours_count=pricing.hours_count,
                 shifts_count=pricing.shifts_count,
                 price_per_shift=pricing.price_per_shift,
-                shifts_cost=pricing.shifts_cost,
+                shifts_cost=round(pricing.shifts_cost * item.quantity, 2),
                 price_per_hour=pricing.price_per_hour,
-                hours_cost=pricing.hours_cost,
-                work_cost=pricing.work_cost,
+                hours_cost=round(pricing.hours_cost * item.quantity, 2),
+                work_cost=round(pricing.work_cost * item.quantity, 2),
                 delivery_type=equipment.delivery_type,
-                delivery_price=pricing.delivery_price,
-                item_total=pricing.item_total,
+                delivery_price=round(pricing.delivery_price * item.quantity, 2),
+                item_total=round(pricing.item_total * item.quantity, 2),
                 shift_cost_for_day=pricing.shift_cost_for_day,
-                savings_vs_shift=pricing.savings_vs_shift,
+                savings_vs_shift=round(pricing.savings_vs_shift * item.quantity, 2),
                 allow_without_operator=equipment.allow_without_operator,
                 without_operator=item.without_operator,
                 operator_required_doc=equipment.operator_required_doc,
@@ -330,9 +356,9 @@ async def calculate_cost(
             )
         )
 
-        total_shifts_cost += pricing.shifts_cost
-        total_hourly_cost += pricing.hours_cost
-        total_delivery_cost += pricing.delivery_price
+        total_shifts_cost += pricing.shifts_cost * item.quantity
+        total_hourly_cost += pricing.hours_cost * item.quantity
+        total_delivery_cost += pricing.delivery_price * item.quantity
 
     total_cost = round(total_shifts_cost + total_hourly_cost + total_delivery_cost, 2)
 
@@ -354,6 +380,7 @@ async def check_availability(
     rental_mode: RentalMode = Query(RentalMode.SHIFT, description="Режим аренды: SHIFT или HOURLY"),
     start_time: Optional[time] = Query(None, description="Время начала работ (для HOURLY)"),
     hours_count: Optional[int] = Query(None, ge=2, le=12, description="Количество часов (для HOURLY)"),
+    quantity: int = Query(1, ge=1, le=99, description="Сколько единиц этой модели требуется"),
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -409,6 +436,10 @@ async def check_availability(
         "start_time": slot.start_time,
         "end_time": end_time,
         "hours_count": slot.hours_count,
+        "requested_quantity": quantity,
+        "units_count": max(1, int(eq.units_count or 1)),
+        "booked_units": 0,
+        "available_units": 0,
     }
 
     if eq.status == EquipmentStatus.MAINTENANCE:
@@ -421,12 +452,22 @@ async def check_availability(
         )
         return base_response
 
-    conflict = await find_booking_conflict(db, equipment_id, slot)
+    booked_units, conflict = await booked_units_for_slot(db, equipment_id, slot)
+    units_count = max(1, int(eq.units_count or 1))
+    available_units = max(0, units_count - booked_units)
+    available = available_units >= quantity
     base_response.update(
         {
-            "available": conflict is None,
+            "available": available,
+            "booked_units": booked_units,
+            "available_units": available_units,
             "conflict_order_id": conflict,
-            "reason": f"Конфликт бронирования с заказом #{conflict}" if conflict else None,
+            "reason": (
+                f"На выбранное время свободно {available_units} из {units_count} ед.; "
+                f"запрошено {quantity}"
+                if not available
+                else None
+            ),
         }
     )
     return base_response
@@ -506,10 +547,14 @@ async def create_order(
                 detail=f"Техника '{equipment.name}' сдается строго с нашим штатным машинистом"
             )
 
-        # Проверка пересечения бронирований — после блокировки строк
+        # Проверка пересечения бронирований — после блокировки строк.
+        # Учитываем количество единиц: модель может быть занята частично.
         slot = slot_from_item(item_in)
-        conflict_id = await find_booking_conflict(db, equipment.id, slot)
-        if conflict_id:
+        requested_quantity = max(1, int(item_in.quantity))
+        units_count = max(1, int(equipment.units_count or 1))
+        booked_units, conflict_id = await booked_units_for_slot(db, equipment.id, slot)
+        available_units = max(0, units_count - booked_units)
+        if requested_quantity > available_units:
             if item_in.rental_mode == RentalMode.HOURLY:
                 window = (
                     f"{item_in.start_date} с {item_in.start_time.strftime('%H:%M')} "
@@ -518,7 +563,8 @@ async def create_order(
             else:
                 window = f"с {item_in.start_date} по {item_in.end_date}"
             raise booking_conflict(
-                f"Техника '{equipment.name}' уже забронирована на выбранное время ({window})",
+                f"Техника '{equipment.name}' уже забронирована на выбранное время ({window}). "
+                f"Свободно {available_units} из {units_count} ед., запрошено {requested_quantity}.",
                 equipment_id=equipment.id,
                 conflict_order_id=conflict_id,
             )
@@ -548,6 +594,7 @@ async def create_order(
 
         order_item = OrderItem(
             equipment_id=equipment.id,
+            quantity=requested_quantity,
             start_date=pricing.start_date,
             end_date=pricing.end_date,
             shifts_count=pricing.shifts_count,
@@ -563,16 +610,16 @@ async def create_order(
                 if pricing.rental_mode == RentalMode.HOURLY
                 else None
             ),
-            hours_cost=pricing.hours_cost,
+            hours_cost=round(pricing.hours_cost * requested_quantity, 2),
             delivery_price_snapshot=pricing.delivery_price,
             delivery_type_snapshot=equipment.delivery_type,
-            total_item_price=pricing.item_total
+            total_item_price=round(pricing.item_total * requested_quantity, 2)
         )
         order_items.append(order_item)
 
-        total_shifts_cost += pricing.shifts_cost
-        total_hourly_cost += pricing.hours_cost
-        total_delivery_cost += pricing.delivery_price
+        total_shifts_cost += pricing.shifts_cost * requested_quantity
+        total_hourly_cost += pricing.hours_cost * requested_quantity
+        total_delivery_cost += pricing.delivery_price * requested_quantity
 
     total_cost = round(total_shifts_cost + total_hourly_cost + total_delivery_cost, 2)
 
@@ -826,11 +873,14 @@ async def upload_item_document(
     item.operator_document_status = DocumentStatus.PENDING_REVIEW
 
     # Переводим заявку на статус UNDER_REVIEW для рассмотрения менеджером
+    previous_status = order.status
     if order.status == OrderStatus.PENDING:
         order.status = OrderStatus.UNDER_REVIEW
 
     await db.commit()
     await db.refresh(order)
+    if order.status != previous_status:
+        await send_order_status_notification(order, previous_status)
 
     # Повторная загрузка с relations
     res = await db.execute(query)
@@ -1010,16 +1060,40 @@ async def update_order_status(
                     )
 
         # 2. P0-5: блокируем строки техники и повторно проверяем пересечения дат
-        await lock_equipment_rows(db, [item.equipment_id for item in order.items])
+        #    с учётом количества свободных единиц.
+        equipment_ids = sorted({item.equipment_id for item in order.items})
+        await lock_equipment_rows(db, equipment_ids)
+        eq_res = await db.execute(
+            select(Equipment)
+            .where(Equipment.id.in_(equipment_ids))
+            .execution_options(populate_existing=True)
+        )
+        equipment_map = {eq.id: eq for eq in eq_res.scalars().all()}
         for item in order.items:
-            conflict = await find_booking_conflict(db, item.equipment_id, slot_from_item(item), exclude_order_id=order.id)
-            if conflict:
+            equipment = equipment_map.get(item.equipment_id)
+            units_count = max(1, int(equipment.units_count or 1)) if equipment else 1
+            booked_units, conflict = await booked_units_for_slot(
+                db,
+                item.equipment_id,
+                slot_from_item(item),
+                exclude_order_id=order.id,
+            )
+            available_units = max(0, units_count - booked_units)
+            requested_quantity = max(1, int(item.quantity or 1))
+            if requested_quantity > available_units:
+                equipment_name = (
+                    equipment.name if equipment is not None else item.equipment.name
+                )
                 raise booking_conflict(
-                    f"Конфликт бронирования: машина '{item.equipment.name}' уже занята заказом #{conflict}",
+                    f"Конфликт бронирования: машина '{equipment_name}' уже занята. "
+                    f"Свободно {available_units} из {units_count} ед., "
+                    f"в заявке требуется {requested_quantity}."
+                    + (f" Конфликт с заказом #{conflict}." if conflict else ""),
                     equipment_id=item.equipment_id,
                     conflict_order_id=conflict,
                 )
 
+    previous_status = order.status
     order.status = status_in.status
     if status_in.manager_notes:
         order.manager_notes = status_in.manager_notes.strip()
@@ -1035,6 +1109,7 @@ async def update_order_status(
             ) from exc
         raise
     await db.refresh(order)
+    await send_order_status_notification(order, previous_status)
 
     res = await db.execute(query)
     return res.scalar_one()
@@ -1108,9 +1183,11 @@ async def cancel_order(
             )
         )
 
+    previous_status = order.status
     order.status = OrderStatus.CANCELLED
     await db.commit()
     await db.refresh(order)
+    await send_order_status_notification(order, previous_status)
 
     res = await db.execute(query)
     return res.scalar_one()

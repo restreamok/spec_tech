@@ -6,6 +6,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Integer,
     Numeric,
     String,
     Text,
@@ -139,6 +140,15 @@ class Equipment(Base):
         nullable=False,
         index=True,
         comment="Статус доступности (AVAILABLE, RENTED, MAINTENANCE, ARCHIVED)"
+    )
+
+    # Количество одинаковых машин в парке (одна карточка модели = несколько единиц)
+    units_count: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+        nullable=False,
+        comment="Количество единиц техники этой модели в парке"
     )
 
     # Фотографии и медиа

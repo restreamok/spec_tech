@@ -217,6 +217,7 @@ async def create_equipment(
         operator_required_doc=equipment_in.operator_required_doc,
         specifications=equipment_in.specifications,
         status=equipment_in.status,
+        units_count=equipment_in.units_count,
         main_image_url=equipment_in.main_image_url,
         images=equipment_in.images
     )

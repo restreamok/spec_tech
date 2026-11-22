@@ -35,29 +35,35 @@ async def get_dashboard_stats(
     - Финансовая сводка (выручка в Альфа-Банке, дебиторская задолженность, объем контрактов)
     Доступно сотрудникам (ADMIN, MANAGER).
     """
-    # 1. Парк техники
+    # 1. Парк техники (считаем единицы, а не только карточки моделей)
     total_eq_res = await db.execute(
-        select(func.count(Equipment.id)).where(Equipment.status != EquipmentStatus.ARCHIVED)
+        select(func.coalesce(func.sum(Equipment.units_count), 0)).where(
+            Equipment.status != EquipmentStatus.ARCHIVED
+        )
     )
-    total_equipment = total_eq_res.scalar_one() or 0
+    total_equipment = int(total_eq_res.scalar_one() or 0)
 
     avail_eq_res = await db.execute(
-        select(func.count(Equipment.id)).where(Equipment.status == EquipmentStatus.AVAILABLE)
+        select(func.coalesce(func.sum(Equipment.units_count), 0)).where(
+            Equipment.status == EquipmentStatus.AVAILABLE
+        )
     )
-    available_equipment = avail_eq_res.scalar_one() or 0
+    available_equipment = int(avail_eq_res.scalar_one() or 0)
 
     maint_eq_res = await db.execute(
-        select(func.count(Equipment.id)).where(Equipment.status == EquipmentStatus.MAINTENANCE)
+        select(func.coalesce(func.sum(Equipment.units_count), 0)).where(
+            Equipment.status == EquipmentStatus.MAINTENANCE
+        )
     )
-    maintenance_equipment = maint_eq_res.scalar_one() or 0
+    maintenance_equipment = int(maint_eq_res.scalar_one() or 0)
 
-    # Техника в работе (занятая в активных заказах)
+    # Техника в работе (занятые единицы в активных заказах)
     rented_eq_res = await db.execute(
-        select(func.count(func.distinct(OrderItem.equipment_id)))
+        select(func.coalesce(func.sum(OrderItem.quantity), 0))
         .join(Order, OrderItem.order_id == Order.id)
         .where(Order.status.in_([OrderStatus.APPROVED, OrderStatus.IN_PROGRESS]))
     )
-    rented_equipment = rented_eq_res.scalar_one() or 0
+    rented_equipment = int(rented_eq_res.scalar_one() or 0)
 
     utilization_rate = round((rented_equipment / total_equipment * 100), 1) if total_equipment > 0 else 0.0
 

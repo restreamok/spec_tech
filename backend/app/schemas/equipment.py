@@ -37,6 +37,12 @@ class EquipmentBase(BaseModel):
         default=EquipmentStatus.AVAILABLE,
         description="Статус: AVAILABLE, RENTED, MAINTENANCE, ARCHIVED"
     )
+    units_count: int = Field(
+        1,
+        ge=1,
+        le=999,
+        description="Количество единиц этой модели в парке"
+    )
     main_image_url: Optional[str] = Field(None, description="Ссылка на главное изображение")
     images: List[str] = Field(default_factory=list, description="Список ссылок на дополнительные фото")
 
@@ -61,6 +67,7 @@ class EquipmentUpdate(BaseModel):
     operator_required_doc: Optional[str] = None
     specifications: Optional[Dict[str, Any]] = None
     status: Optional[EquipmentStatus] = None
+    units_count: Optional[int] = Field(None, ge=1, le=999, description="Количество единиц этой модели в парке")
     main_image_url: Optional[str] = None
     images: Optional[List[str]] = None
 

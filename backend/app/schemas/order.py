@@ -16,6 +16,12 @@ from app.services.pricing import (
 class OrderItemCreate(BaseModel):
     """Схема добавления позиции спецтехники в заказ."""
     equipment_id: int = Field(..., ge=1, description="Идентификатор единицы спецтехники")
+    quantity: int = Field(
+        default=1,
+        ge=1,
+        le=99,
+        description="Количество единиц этой модели в заказе"
+    )
     rental_mode: RentalMode = Field(
         default=RentalMode.SHIFT,
         description="Режим аренды: SHIFT (смена 8 часов) или HOURLY (почасовая)"
@@ -112,6 +118,7 @@ class OrderItemResponse(BaseModel):
     id: int
     order_id: int
     equipment_id: int
+    quantity: int = 1
     start_date: date
     end_date: date
     shifts_count: int
@@ -269,6 +276,7 @@ class CostItemCalculation(BaseModel):
     """Расчет стоимости по отдельной единице техники."""
     equipment_id: int
     equipment_name: str
+    quantity: int = 1
     rental_mode: RentalMode = RentalMode.SHIFT
     start_date: date
     end_date: date

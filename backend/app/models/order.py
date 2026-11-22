@@ -317,6 +317,13 @@ class OrderItem(Base):
         index=True,
         comment="Идентификатор арендуемой единицы техники"
     )
+    quantity: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+        nullable=False,
+        comment="Сколько единиц этой модели требуется в заказе"
+    )
 
     # Период аренды
     start_date: Mapped[date] = mapped_column(
