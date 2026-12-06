@@ -1,0 +1,6 @@
+# Зависимости для запуска тестов (не нужны в production)
+-r requirements.txt
+
+pytest>=9.0.0
+pytest-asyncio>=1.0.0
+httpx>=0.28.0

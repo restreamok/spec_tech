@@ -1,10 +1,10 @@
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.models.equipment import EquipmentStatus
 
 
 class DashboardStatsResponse(BaseModel):
-    """Сводные показатели эффективности и аналитики автопарка (Yandex Fleet KPI)."""
+    """Сводные показатели эффективности и аналитики автопарка (KPI диспетчера)."""
     # Парк техники
     total_equipment: int = Field(..., description="Всего единиц техники на балансе")
     available_equipment: int = Field(..., description="Свободно и готово к выезду")
@@ -30,6 +30,23 @@ class EquipmentMaintenanceUpdate(BaseModel):
     """Схема перевода техники на сервисное обслуживание или возврат в строй."""
     status: EquipmentStatus = Field(..., description="Новый статус техники (AVAILABLE / MAINTENANCE / ARCHIVED)")
     notes: Optional[str] = Field(None, max_length=500, description="Причина отправки на ТО (замена масла, ремонт РВД, плановое ТО)")
+
+    @field_validator("status")
+    @classmethod
+    def validate_maintenance_status(cls, value: EquipmentStatus) -> EquipmentStatus:
+        """Через сервисный эндпоинт нельзя вручную выставить RENTED.
+
+        RENTED — вычисляемый статус занятости на объекте; он управляется
+        жизненным циклом заказов, а не формой ТО.
+        """
+        allowed = {
+            EquipmentStatus.AVAILABLE,
+            EquipmentStatus.MAINTENANCE,
+            EquipmentStatus.ARCHIVED,
+        }
+        if value not in allowed:
+            raise ValueError("Допустимые статусы: AVAILABLE, MAINTENANCE или ARCHIVED")
+        return value
 
 
 class TimelineBookingEntry(BaseModel):

@@ -1,0 +1,271 @@
+{% extends "base_v2.html" %}
+
+{% block title %}Подтверждение телефона — СпецТехАренда{% endblock %}
+{% block meta_description %}Подтвердите номер телефона, чтобы оформлять заказы на аренду спецтехники.{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="/static/v2/auth.css?v=20261108a">
+{% endblock %}
+
+{% block content %}
+<div class="container auth-wrap">
+    <div class="auth-card">
+        <nav class="breadcrumbs" aria-label="Хлебные крошки">
+            <a href="/cabinet">Кабинет</a>
+            <span aria-hidden="true">/</span>
+            <span>Телефон</span>
+        </nav>
+
+        <h1>Подтверждение телефона</h1>
+        <p>Телефон нужен, чтобы диспетчер мог согласовать заказ, а вы — получать статусы. Оформление заказа доступно после подтверждения.</p>
+
+        <div class="auth-error" id="phoneError" role="alert"></div>
+
+        <section id="phoneFormStep" hidden>
+            <form class="auth-form" id="phoneForm" novalidate>
+                <div class="field">
+                    <label for="phoneInput">Номер телефона <span class="req">*</span></label>
+                    <input type="tel" id="phoneInput" required maxlength="25" autocomplete="tel" placeholder="+375 29 123-45-67">
+                    <p class="field-note">Формат +375XXXXXXXXX. Это номер, на который придёт код.</p>
+                </div>
+                <button type="submit" class="btn btn-dark btn-block" id="sendCodeBtn">Получить код</button>
+            </form>
+        </section>
+
+        <section id="codeStep" hidden>
+            <p class="auth-hint" style="margin-top:18px">
+                Отправили код на <strong id="codePhoneLabel"></strong>. Введите 6 цифр из SMS.
+            </p>
+            <form class="auth-form" id="codeForm" novalidate>
+                <div class="field">
+                    <label for="codeInput">Код из SMS <span class="req">*</span></label>
+                    <input class="code-input" type="text" id="codeInput" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+                    <p class="auth-hint" id="debugCodeHint" hidden></p>
+                </div>
+                <button type="submit" class="btn btn-yellow btn-block" id="verifyBtn">Подтвердить</button>
+                <div class="auth-actions">
+                    <button type="button" class="link-quiet" id="resendBtn" style="background:none;border:0;padding:0;cursor:pointer;text-align:left">Отправить код повторно</button>
+                    <button type="button" class="link-quiet" id="changePhoneBtn" style="background:none;border:0;padding:0;cursor:pointer;text-align:left">Изменить номер</button>
+                </div>
+            </form>
+        </section>
+
+        <section id="phoneDoneStep" hidden>
+            <div class="auth-success" style="margin-top:22px">
+                <strong>Телефон подтверждён</strong>
+                <p>Теперь можно оформлять заказы. Вернитесь в кабинет или выберите технику.</p>
+            </div>
+            <div class="auth-actions" style="margin-top:14px">
+                <a class="btn btn-yellow btn-block" href="/cabinet">В кабинет</a>
+                <a class="btn btn-outline btn-block" href="/catalog">В каталог</a>
+            </div>
+        </section>
+
+        <p class="auth-note" id="loginNote" hidden>
+            Нужно войти в аккаунт. <a href="/login?next=/verify-phone">Войти</a>
+        </p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const state = { phone: '', countdown: 0, timer: null };
+
+        const errorBox = document.getElementById('phoneError');
+        const phoneFormStep = document.getElementById('phoneFormStep');
+        const codeStep = document.getElementById('codeStep');
+        const doneStep = document.getElementById('phoneDoneStep');
+        const sendBtn = document.getElementById('sendCodeBtn');
+        const verifyBtn = document.getElementById('verifyBtn');
+        const resendBtn = document.getElementById('resendBtn');
+
+        function showError(message) {
+            errorBox.textContent = message || '';
+            errorBox.classList.toggle('is-visible', Boolean(message));
+        }
+
+        function showStep(step) {
+            phoneFormStep.hidden = step !== 'phone';
+            codeStep.hidden = step !== 'code';
+            doneStep.hidden = step !== 'done';
+        }
+
+        function normalizePhone(value) {
+            let digits = String(value || '').replace(/\D+/g, '');
+            if (digits.startsWith('80') && digits.length === 11) {
+                digits = digits.slice(2);
+            } else if (digits.length === 9) {
+                digits = '375' + digits;
+            }
+            return digits.length === 12 && digits.startsWith('375') ? '+' + digits : '';
+        }
+
+        function maskPhone(phone) {
+            return phone.length > 8 ? phone.slice(0, 5) + '***' + phone.slice(-4) : phone;
+        }
+
+        async function parseError(response, fallback) {
+            let body = null;
+            try { body = await response.json(); } catch (error) { body = null; }
+            if (body && Array.isArray(body.detail) && body.detail.length) {
+                return body.detail[0].msg || fallback;
+            }
+            return apiErrorMessage(body, fallback);
+        }
+
+        async function sendCode() {
+            const response = await apiFetch('/api/v1/auth/phone/send-code', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone: state.phone })
+            });
+            if (!response.ok) {
+                throw new Error(await parseError(response, 'Не удалось отправить код'));
+            }
+            const data = await response.json();
+            const hint = document.getElementById('debugCodeHint');
+            if (data.debug_code) {
+                hint.hidden = false;
+                hint.innerHTML = 'Код для проверки в разработке: <code></code>';
+                hint.querySelector('code').textContent = data.debug_code;
+            } else {
+                hint.hidden = true;
+            }
+            startCountdown(data.retry_after || 60);
+        }
+
+        function startCountdown(seconds) {
+            state.countdown = seconds;
+            resendBtn.disabled = true;
+            resendBtn.style.opacity = '0.5';
+            if (state.timer) {
+                clearInterval(state.timer);
+            }
+            const tick = function () {
+                if (state.countdown <= 0) {
+                    clearInterval(state.timer);
+                    resendBtn.disabled = false;
+                    resendBtn.style.opacity = '';
+                    resendBtn.textContent = 'Отправить код повторно';
+                    return;
+                }
+                resendBtn.textContent = 'Повторить через ' + state.countdown + ' сек.';
+                state.countdown -= 1;
+            };
+            tick();
+            state.timer = setInterval(tick, 1000);
+        }
+
+        async function beginVerification(phone) {
+            state.phone = phone;
+            document.getElementById('codePhoneLabel').textContent = maskPhone(phone);
+            showStep('code');
+            try {
+                await sendCode();
+            } catch (error) {
+                showError(error.message);
+            }
+            document.getElementById('codeInput').focus();
+        }
+
+        document.getElementById('phoneForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            showError('');
+            const phone = normalizePhone(document.getElementById('phoneInput').value);
+            if (!phone) {
+                showError('Телефон должен быть в формате +375XXXXXXXXX');
+                return;
+            }
+            sendBtn.disabled = true;
+            sendBtn.textContent = 'Отправляем...';
+            try {
+                await beginVerification(phone);
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.textContent = 'Получить код';
+            }
+        });
+
+        document.getElementById('codeForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            showError('');
+            const code = document.getElementById('codeInput').value.replace(/\D+/g, '');
+            if (code.length !== 6) {
+                showError('Введите 6 цифр из SMS');
+                return;
+            }
+
+            verifyBtn.disabled = true;
+            verifyBtn.textContent = 'Проверяем...';
+            try {
+                const response = await apiFetch('/api/v1/auth/phone/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: state.phone, code: code })
+                });
+                if (!response.ok) {
+                    throw new Error(await parseError(response, 'Неверный код'));
+                }
+                const user = getCurrentUser();
+                user.phone = state.phone;
+                user.phone_verified_at = new Date().toISOString();
+                localStorage.setItem('user_data', JSON.stringify(user));
+                showStep('done');
+                showToast('Телефон подтверждён', 'success');
+            } catch (error) {
+                showError(error.message);
+                verifyBtn.disabled = false;
+                verifyBtn.textContent = 'Подтвердить';
+            }
+        });
+
+        resendBtn.addEventListener('click', async function () {
+            showError('');
+            try {
+                await sendCode();
+                showToast('Код отправлен повторно', 'success');
+            } catch (error) {
+                showError(error.message);
+            }
+        });
+
+        document.getElementById('changePhoneBtn').addEventListener('click', function () {
+            showError('');
+            if (state.timer) {
+                clearInterval(state.timer);
+            }
+            showStep('phone');
+            document.getElementById('phoneInput').focus();
+        });
+
+        async function init() {
+            if (!getAuthToken()) {
+                showStep('');
+                document.getElementById('loginNote').hidden = false;
+                return;
+            }
+
+            try {
+                const response = await apiFetch('/api/v1/auth/phone/status');
+                if (response.ok) {
+                    const status = await response.json();
+                    if (status.verified) {
+                        showStep('done');
+                        return;
+                    }
+                    if (status.phone) {
+                        document.getElementById('phoneInput').value = status.phone;
+                    }
+                }
+            } catch (error) {
+                /* статус недоступен — показываем форму ввода номера */
+            }
+            showStep('phone');
+        }
+
+        init();
+    })();
+</script>
+{% endblock %}

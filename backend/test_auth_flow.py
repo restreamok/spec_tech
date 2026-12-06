@@ -3,17 +3,19 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 import asyncio
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+from tests.pg_test_env import make_test_engine
 from app.db.base import Base
 from app.api.deps import get_db
 from app.main import app
 
-# Создаем изолированное тестовое окружение БД
-test_engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+# Создаем изолированное тестовое окружение PostgreSQL
+test_engine, _ = make_test_engine("auth_flow")
 TestSessionLocal = async_sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
 
 async def init_test_db():
     async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
 async def override_get_db():

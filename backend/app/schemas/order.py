@@ -1,25 +1,73 @@
-from datetime import date, datetime
+from datetime import date, datetime, time, timezone
 from typing import List, Optional
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from app.core.timezones import as_minsk, to_utc
 from app.models.equipment import DeliveryType
-from app.models.order import DocumentStatus, OrderStatus
+from app.models.order import DocumentStatus, OrderStatus, RentalMode
 from app.schemas.equipment import EquipmentResponse
 from app.schemas.user import UserResponse
+from app.services.pricing import (
+    HOURLY_MAX_HOURS,
+    HOURLY_MIN_HOURS,
+    validate_hourly_terms,
+)
 
 
 class OrderItemCreate(BaseModel):
     """Схема добавления позиции спецтехники в заказ."""
     equipment_id: int = Field(..., ge=1, description="Идентификатор единицы спецтехники")
+    quantity: int = Field(
+        default=1,
+        ge=1,
+        le=99,
+        description="Количество единиц этой модели в заказе"
+    )
+    rental_mode: RentalMode = Field(
+        default=RentalMode.SHIFT,
+        description="Режим аренды: SHIFT (смена 8 часов) или HOURLY (почасовая)"
+    )
     start_date: date = Field(..., description="Дата начала аренды (ГГГГ-ММ-ДД)")
-    end_date: date = Field(..., description="Дата окончания аренды включительно (ГГГГ-ММ-ДД)")
+    end_date: Optional[date] = Field(
+        None,
+        description="Дата окончания аренды включительно (ГГГГ-ММ-ДД). Для HOURLY — та же дата"
+    )
+    start_time: Optional[time] = Field(
+        None,
+        description="Время начала работ на объекте (только для HOURLY, 08:00–20:00)"
+    )
+    hours_count: Optional[int] = Field(
+        None,
+        ge=HOURLY_MIN_HOURS,
+        le=HOURLY_MAX_HOURS,
+        description=f"Количество часов аренды (только для HOURLY, {HOURLY_MIN_HOURS}–{HOURLY_MAX_HOURS})"
+    )
     without_operator: bool = Field(default=False, description="Аренда без нашего оператора (требуется допуск)")
 
     @model_validator(mode="after")
-    def validate_dates(self):
-        if self.end_date < self.start_date:
-            raise ValueError("Дата окончания аренды (end_date) не может быть раньше даты начала (start_date)")
+    def validate_rental_terms(self):
         if self.start_date < date.today():
             raise ValueError("Дата начала аренды не может быть в прошлом")
+
+        if self.rental_mode == RentalMode.HOURLY:
+            if self.end_date is None:
+                self.end_date = self.start_date
+            validate_hourly_terms(
+                self.start_date,
+                self.end_date,
+                self.start_time,
+                self.hours_count,
+            )
+        else:
+            if self.end_date is None:
+                raise ValueError("Для сменной аренды укажите дату окончания (end_date)")
+            if self.end_date < self.start_date:
+                raise ValueError(
+                    "Дата окончания аренды (end_date) не может быть раньше даты начала (start_date)"
+                )
+            if self.start_time is not None or self.hours_count is not None:
+                raise ValueError(
+                    "Время и количество часов указываются только для почасовой аренды (rental_mode=HOURLY)"
+                )
         return self
 
 
@@ -32,6 +80,35 @@ class OrderCreate(BaseModel):
     customer_notes: Optional[str] = Field(None, max_length=1000, description="Примечания и пожелания заказчика")
     items: List[OrderItemCreate] = Field(..., min_length=1, description="Список арендуемой техники (позиции заказа)")
 
+    @model_validator(mode="after")
+    def validate_delivery_datetime(self):
+        """P1-9 + P0-8: дата подачи не в прошлом и согласована с арендой.
+
+        Naive-значения (без смещения) трактуются как местное время Минска
+        (UTC+3) и нормализуются в UTC перед сохранением. Это исключает
+        сдвиг правила отмены «≥ 24 часов» из-за таймзоны.
+        """
+        delivery_local = as_minsk(self.delivery_datetime)
+        delivery_utc = to_utc(self.delivery_datetime)
+
+        if delivery_utc < datetime.now(timezone.utc):
+            raise ValueError("Дата и время подачи техники не могут быть в прошлом")
+
+        earliest_start = min(item.start_date for item in self.items)
+        delivery_date = delivery_local.date()
+        if delivery_date > earliest_start:
+            raise ValueError(
+                "Дата подачи техники не может быть позже даты начала аренды"
+            )
+        if (earliest_start - delivery_date).days > 14:
+            raise ValueError(
+                "Дата подачи техники не может быть более чем за 14 дней до начала аренды"
+            )
+
+        # Единое представление в БД/API — UTC.
+        self.delivery_datetime = delivery_utc
+        return self
+
 
 from app.schemas.invoice import InvoiceResponse
 
@@ -41,13 +118,19 @@ class OrderItemResponse(BaseModel):
     id: int
     order_id: int
     equipment_id: int
+    quantity: int = 1
     start_date: date
     end_date: date
     shifts_count: int
+    rental_mode: RentalMode = RentalMode.SHIFT
+    start_time: Optional[time] = None
+    hours_count: Optional[int] = None
     without_operator: bool
     operator_document_url: Optional[str] = None
     operator_document_status: DocumentStatus
     price_per_shift_snapshot: float
+    price_per_hour_snapshot: Optional[float] = None
+    hours_cost: float = 0.0
     delivery_price_snapshot: float
     delivery_type_snapshot: DeliveryType
     total_item_price: float
@@ -75,8 +158,10 @@ class OrderResponse(BaseModel):
     customer_notes: Optional[str] = None
     manager_notes: Optional[str] = None
     total_shifts_cost: float
+    total_hourly_cost: float = 0.0
     total_delivery_cost: float
     total_cost: float
+    customer_type_snapshot: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -107,6 +192,18 @@ class OrderResponse(BaseModel):
     items: List[OrderItemResponse] = []
     invoices: List[InvoiceResponse] = []
     user: Optional[UserResponse] = None
+
+    @field_validator("delivery_datetime", mode="before")
+    @classmethod
+    def normalize_delivery_datetime_response(cls, value):
+        """H-2: API всегда отдаёт время подачи с явной таймзоной UTC.
+
+        SQLite хранит DateTime без таймзоны и возвращает naive-значение;
+        оно уже нормализовано в UTC при создании заказа.
+        """
+        if isinstance(value, datetime) and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -160,6 +257,15 @@ class ItemDocumentVerify(BaseModel):
     operator_document_status: DocumentStatus = Field(..., description="Статус проверки документа (VERIFIED / REJECTED)")
     manager_notes: Optional[str] = Field(None, description="Причина отклонения документа при необходимости")
 
+    @field_validator("operator_document_status")
+    @classmethod
+    def validate_verification_status(cls, value: DocumentStatus) -> DocumentStatus:
+        """Сотрудник может только подтвердить или отклонить загруженный документ."""
+        allowed = {DocumentStatus.VERIFIED, DocumentStatus.REJECTED}
+        if value not in allowed:
+            raise ValueError("Допустимые статусы проверки: VERIFIED или REJECTED")
+        return value
+
 
 class CostCalculationRequest(BaseModel):
     """Схема запроса предварительного расчета стоимости корзины."""
@@ -170,14 +276,23 @@ class CostItemCalculation(BaseModel):
     """Расчет стоимости по отдельной единице техники."""
     equipment_id: int
     equipment_name: str
+    quantity: int = 1
+    rental_mode: RentalMode = RentalMode.SHIFT
     start_date: date
     end_date: date
+    start_time: Optional[time] = None
+    hours_count: Optional[int] = None
     shifts_count: int
     price_per_shift: float
     shifts_cost: float
+    price_per_hour: Optional[float] = None
+    hours_cost: float = 0.0
+    work_cost: float
     delivery_type: DeliveryType
     delivery_price: float
     item_total: float
+    shift_cost_for_day: float
+    savings_vs_shift: float = 0.0
     allow_without_operator: bool
     without_operator: bool
     operator_required_doc: Optional[str] = None
@@ -188,6 +303,7 @@ class CostCalculationResponse(BaseModel):
     """Итоговый ответ калькулятора стоимости аренды и доставки."""
     items: List[CostItemCalculation]
     total_shifts_cost: float
+    total_hourly_cost: float = 0.0
     total_delivery_cost: float
     total_cost: float
     requires_documents: bool

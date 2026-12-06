@@ -43,6 +43,20 @@ backend/static/uploads/documents/*
 !backend/static/uploads/documents/.gitkeep
 backend/static/uploads/equipment/*
 !backend/static/uploads/equipment/.gitkeep
+!backend/static/uploads/equipment/hyundai_r220lc.jpg
+!backend/static/uploads/equipment/jcb_js220.jpg
+!backend/static/uploads/equipment/komatsu_pc210lc.jpg
+!backend/static/uploads/equipment/liebherr_ltm1070.jpg
+!backend/static/uploads/equipment/liebherr_ltm1050.jpg
+!backend/static/uploads/equipment/xcmg_qy50k.jpg
+!backend/static/uploads/equipment/sdlg_l956f.jpg
+!backend/static/uploads/equipment/amkodor_332.jpg
+!backend/static/uploads/equipment/volvo_l90h.jpg
+!backend/static/uploads/equipment/jlg_660sj.jpg
+!backend/static/uploads/equipment/manitou_160atj.jpg
+!backend/static/uploads/equipment/maz_fassi.jpg
+!backend/static/uploads/equipment/palfinger_pk16002.jpg
+!backend/static/uploads/equipment/isuzu_unic.jpg
 backend/static/uploads/generated_docs/*
 !backend/static/uploads/generated_docs/.gitkeep
 

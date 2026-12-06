@@ -1,0 +1,185 @@
+/* Регистрация и подтверждение телефона */
+
+.auth-card-wide {
+    width: min(640px, 100%);
+}
+
+.auth-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin: 18px 0 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.auth-steps li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.auth-steps li::before {
+    content: "";
+    width: 16px;
+    height: 1px;
+    background: var(--line-strong);
+}
+
+.auth-steps li:first-child::before {
+    display: none;
+}
+
+.auth-steps li.is-active,
+.auth-steps li.is-done {
+    color: var(--ink);
+}
+
+.auth-steps li.is-active::before,
+.auth-steps li.is-done::before {
+    background: var(--ink);
+}
+
+.seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.seg button {
+    min-height: 42px;
+    padding: 0 12px;
+    background: #fff;
+    border: 0;
+    border-right: 1px solid var(--line-strong);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.seg button:last-child {
+    border-right: 0;
+}
+
+.seg button:hover {
+    color: var(--ink);
+}
+
+.seg button.is-active {
+    background: var(--ink);
+    color: #fff;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.auth-error {
+    display: none;
+    padding: 10px 12px;
+    border: 1px solid #d8b4ab;
+    background: #fbf3f1;
+    color: #8a4b3f;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.auth-error.is-visible {
+    display: block;
+}
+
+.auth-success {
+    padding: 14px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+}
+
+.auth-success strong {
+    display: block;
+    font-size: 15px;
+    margin-bottom: 4px;
+}
+
+.auth-success p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.code-input {
+    font-family: var(--font-sans) !important;
+    font-size: 24px !important;
+    letter-spacing: 0.45em;
+    text-align: center;
+    min-height: 54px !important;
+    padding-left: 0.45em !important;
+}
+
+.auth-hint {
+    margin: 0;
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.auth-hint code {
+    padding: 2px 6px;
+    background: var(--surface);
+    color: var(--ink);
+}
+
+.auth-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.hp-field {
+    position: absolute;
+    left: -5000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+.link-quiet {
+    color: var(--muted);
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.link-quiet:hover {
+    color: var(--ink);
+}
+
+.auth-note a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 560px) {
+    .auth-card {
+        padding: 20px;
+    }
+
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+}

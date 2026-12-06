@@ -3,14 +3,16 @@ import os
 import shutil
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_db, require_staff
+from app.core.files import safe_upload_filename
 from app.models.category import Category
 from app.models.equipment import DeliveryType, Equipment, EquipmentStatus
+from app.models.order import Order, OrderItem, OrderStatus
 from app.models.user import User
 from app.schemas.equipment import (
     EquipmentCreate,
@@ -21,9 +23,19 @@ from app.schemas.equipment import (
 
 router = APIRouter()
 
-PAGE_SIZE = 10
-ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+def has_valid_image_signature(contents: bytes, ext: str) -> bool:
+    """Проверяет сигнатуру файла, а не только расширение (P1-7)."""
+    if ext == ".png":
+        return contents.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in {".jpg", ".jpeg"}:
+        return contents.startswith(b"\xff\xd8\xff")
+    if ext == ".webp":
+        return len(contents) >= 12 and contents[:4] == b"RIFF" and contents[8:12] == b"WEBP"
+    return False
 
 
 @router.get("", response_model=EquipmentListResponse, summary="Получить каталог спецтехники с фильтрацией и пагинацией")
@@ -42,13 +54,14 @@ async def list_equipment(
         pattern="^(price_asc|price_desc|name_asc|name_desc|created_at_asc|created_at_desc)$",
         description="Сортировка: price_asc, price_desc, name_asc, name_desc, created_at_asc, created_at_desc"
     ),
-    page: int = Query(1, ge=1, description="Номер страницы (фиксировано по 10 на страницу)"),
+    page: int = Query(1, ge=1, description="Номер страницы"),
+    page_size: int = Query(10, ge=1, le=100, description="Размер страницы (1..100, по умолчанию 10)"),
     db: AsyncSession = Depends(get_db)
 ):
     """
     Каталог строительной и специальной техники.
     Поддерживает полнотекстовую фильтрацию, выборку по категории, типу доставки,
-    цене за смену, условиям работы оператора и фиксированную пагинацию (10 позиций на страницу).
+    цене за смену, условиям работы оператора и настраиваемую пагинацию.
     """
     conditions = []
 
@@ -123,19 +136,19 @@ async def list_equipment(
         query = query.order_by(Equipment.created_at.desc())
 
     # Пагинация
-    offset = (page - 1) * PAGE_SIZE
-    query = query.offset(offset).limit(PAGE_SIZE)
+    offset = (page - 1) * page_size
+    query = query.offset(offset).limit(page_size)
 
     result = await db.execute(query)
     items = result.scalars().all()
 
-    pages = max(1, math.ceil(total / PAGE_SIZE))
+    pages = max(1, math.ceil(total / page_size))
 
     return EquipmentListResponse(
         items=items,
         total=total,
         page=page,
-        page_size=PAGE_SIZE,
+        page_size=page_size,
         pages=pages
     )
 
@@ -149,6 +162,11 @@ async def get_equipment(
     Получить полную карточку спецтехники со спецификацией, категорией и галереей фотографий.
     Доступен всем пользователям без авторизации.
     """
+    if equipment_id > 2_147_483_647 or equipment_id < 1:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Единица техники с id={equipment_id} не найдена в каталоге"
+        )
     query = (
         select(Equipment)
         .options(selectinload(Equipment.category))
@@ -191,6 +209,7 @@ async def create_equipment(
         description=equipment_in.description,
         price_per_shift=equipment_in.price_per_shift,
         price_per_hour=equipment_in.price_per_hour,
+        overtime_hour_rate=equipment_in.overtime_hour_rate,
         delivery_type=equipment_in.delivery_type,
         delivery_price=equipment_in.delivery_price,
         has_operator=equipment_in.has_operator,
@@ -198,6 +217,7 @@ async def create_equipment(
         operator_required_doc=equipment_in.operator_required_doc,
         specifications=equipment_in.specifications,
         status=equipment_in.status,
+        units_count=equipment_in.units_count,
         main_image_url=equipment_in.main_image_url,
         images=equipment_in.images
     )
@@ -217,8 +237,8 @@ async def create_equipment(
 
 @router.put("/{equipment_id}", response_model=EquipmentResponse, summary="Обновить параметры единицы техники")
 async def update_equipment(
-    equipment_id: int,
-    equipment_in: EquipmentUpdate,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID единицы техники"),
+    equipment_in: EquipmentUpdate = ...,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff)
 ):
@@ -250,6 +270,30 @@ async def update_equipment(
                 detail=f"Категория с id={equipment_in.category_id} не существует"
             )
 
+    # Перевод в MAINTENANCE через общий CRUD не должен обходить защиту от
+    # активных заказов (та же логика, что и в admin maintenance endpoint).
+    if (
+        equipment_in.status == EquipmentStatus.MAINTENANCE
+        and equipment.status != EquipmentStatus.MAINTENANCE
+    ):
+        active_orders = await db.scalar(
+            select(func.count())
+            .select_from(OrderItem)
+            .join(Order, OrderItem.order_id == Order.id)
+            .where(
+                OrderItem.equipment_id == equipment.id,
+                Order.status.in_([OrderStatus.APPROVED, OrderStatus.IN_PROGRESS]),
+            )
+        )
+        if active_orders:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Нельзя отправить технику на ТО: по ней есть активные заказы "
+                    f"({active_orders}). Сначала завершите или отмените их."
+                ),
+            )
+
     update_data = equipment_in.model_dump(exclude_unset=True)
     for field, val in update_data.items():
         setattr(equipment, field, val)
@@ -264,7 +308,7 @@ async def update_equipment(
 
 @router.delete("/{equipment_id}", response_model=EquipmentResponse, summary="Архивировать спецтехнику (Soft Delete)")
 async def delete_equipment(
-    equipment_id: int,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID единицы техники"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff)
 ):
@@ -296,7 +340,7 @@ async def delete_equipment(
 
 @router.post("/{equipment_id}/images", response_model=EquipmentResponse, summary="Загрузить фотографию спецтехники")
 async def upload_equipment_image(
-    equipment_id: int,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID единицы техники"),
     file: UploadFile = File(..., description="Файл изображения (.jpg, .png, .webp)"),
     is_main: bool = Form(False, description="Сделать загружаемое фото главным"),
     db: AsyncSession = Depends(get_db),
@@ -335,7 +379,8 @@ async def upload_equipment_image(
     upload_dir = os.path.join(backend_dir, "static", "uploads", "equipment")
     os.makedirs(upload_dir, exist_ok=True)
 
-    unique_filename = f"{uuid.uuid4().hex}_{filename}"
+    safe_name = safe_upload_filename(filename)
+    unique_filename = f"{uuid.uuid4().hex}_{safe_name}"
     file_path = os.path.join(upload_dir, unique_filename)
 
     # Сохранение файла на диск
@@ -344,6 +389,12 @@ async def upload_equipment_image(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Размер файла превышает лимит {MAX_IMAGE_SIZE_BYTES // (1024*1024)} МБ"
+        )
+
+    if not has_valid_image_signature(contents, ext):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Содержимое файла не соответствует заявленному формату изображения"
         )
 
     with open(file_path, "wb") as f:

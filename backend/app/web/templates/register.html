@@ -1,0 +1,362 @@
+{% extends "base_v2.html" %}
+
+{% block title %}Регистрация — СпецТехАренда{% endblock %}
+{% block meta_description %}Регистрация физлица или компании для аренды спецтехники. Подтверждение email и заказ за пару минут.{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="/static/v2/auth.css?v=20261108a">
+{% endblock %}
+
+{% block content %}
+<div class="container auth-wrap">
+    <div class="auth-card auth-card-wide">
+        <nav class="breadcrumbs" aria-label="Хлебные крошки">
+            <a href="/">Главная</a>
+            <span aria-hidden="true">/</span>
+            <span>Регистрация</span>
+        </nav>
+
+        <h1>Регистрация</h1>
+        <p>Физлицо или компания — заказывайте технику на смену или на часы. Для заказа понадобится подтверждённый email.</p>
+
+        <ol class="auth-steps" aria-label="Этапы регистрации">
+            <li id="stepLabel1" class="is-active">Данные</li>
+            <li id="stepLabel2">Email</li>
+            <li id="stepLabel3">Готово</li>
+        </ol>
+
+        <div class="auth-error" id="registerError" role="alert"></div>
+
+        <form class="auth-form" id="registerStep" novalidate>
+            <div class="seg" role="group" aria-label="Тип заказчика">
+                <button type="button" class="is-active" data-type="INDIVIDUAL" aria-pressed="true">Я физлицо</button>
+                <button type="button" data-type="LEGAL_ENTITY" aria-pressed="false">Я компания</button>
+            </div>
+
+            <div class="field">
+                <label for="regName" id="regNameLabel">ФИО <span class="req">*</span></label>
+                <input type="text" id="regName" required minlength="2" maxlength="255" autocomplete="name" placeholder="Иванов Иван Иванович">
+            </div>
+
+            <div class="form-row" id="companyFields" hidden>
+                <div class="field">
+                    <label for="regUnp">УНП <span class="req">*</span></label>
+                    <input type="text" id="regUnp" inputmode="numeric" maxlength="9" pattern="\d{9}" autocomplete="off" placeholder="9 цифр">
+                </div>
+                <div class="field">
+                    <label for="regContact">Контактное лицо</label>
+                    <input type="text" id="regContact" maxlength="150" autocomplete="name" placeholder="Кто отвечает за заказ">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="field">
+                    <label for="regPhone">Телефон <span class="req">*</span></label>
+                    <input type="tel" id="regPhone" required maxlength="25" autocomplete="tel" placeholder="+375 29 123-45-67">
+                </div>
+                <div class="field">
+                    <label for="regEmail">Email <span class="req">*</span></label>
+                    <input type="email" id="regEmail" required autocomplete="username" placeholder="name@company.by">
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="regPassword">Пароль <span class="req">*</span></label>
+                <input type="password" id="regPassword" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="Минимум 6 символов">
+                <p class="field-note">Пароль нужен для входа в кабинет. Не используйте пароль от других сайтов.</p>
+            </div>
+
+            <div class="hp-field" aria-hidden="true">
+                <label for="regWebsite">Не заполняйте это поле</label>
+                <input type="text" id="regWebsite" tabindex="-1" autocomplete="off">
+            </div>
+
+            <div class="checkbox-row">
+                <input type="checkbox" id="regAgree" required>
+                <label for="regAgree">Согласен с <a href="/legal#terms" class="link-quiet">условиями аренды</a> и обработкой персональных данных</label>
+            </div>
+
+            <button type="submit" class="btn btn-dark btn-block" id="registerSubmitBtn">Создать аккаунт</button>
+        </form>
+
+        <section id="verifyStep" hidden>
+            <p class="auth-hint" style="margin-top:18px">
+                Отправили код на <strong id="verifyEmailLabel"></strong>.
+                Введите 6 цифр из письма.
+            </p>
+            <form class="auth-form" id="verifyForm" novalidate>
+                <div class="field">
+                    <label for="verifyCode">Код из письма <span class="req">*</span></label>
+                    <input class="code-input" type="text" id="verifyCode" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+                    <p class="auth-hint" id="debugCodeHint" hidden></p>
+                </div>
+                <button type="submit" class="btn btn-yellow btn-block" id="verifySubmitBtn">Подтвердить email</button>
+                <div class="auth-actions">
+                    <button type="button" class="link-quiet" id="resendBtn" style="background:none;border:0;padding:0;cursor:pointer;text-align:left">Отправить код повторно</button>
+                    <a class="link-quiet" href="/cabinet">Продолжить без подтверждения</a>
+                </div>
+            </form>
+        </section>
+
+        <section id="doneStep" hidden>
+            <div class="auth-success" style="margin-top:22px">
+                <strong>Email подтверждён</strong>
+                <p>Аккаунт готов. Сейчас перейдём в личный кабинет.</p>
+            </div>
+            <a class="btn btn-yellow btn-block" href="/cabinet" style="margin-top:14px">В кабинет</a>
+        </section>
+
+        <p class="auth-note">Уже есть аккаунт? <a href="/login">Войти</a></p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const state = { type: 'INDIVIDUAL', phone: '', email: '', countdown: 0, timer: null };
+        const formStartedAt = Date.now();
+
+        const errorBox = document.getElementById('registerError');
+        const registerStep = document.getElementById('registerStep');
+        const verifyStep = document.getElementById('verifyStep');
+        const doneStep = document.getElementById('doneStep');
+        const submitBtn = document.getElementById('registerSubmitBtn');
+        const verifyBtn = document.getElementById('verifySubmitBtn');
+        const resendBtn = document.getElementById('resendBtn');
+
+        function showError(message) {
+            errorBox.textContent = message || '';
+            errorBox.classList.toggle('is-visible', Boolean(message));
+        }
+
+        function setStep(index) {
+            document.getElementById('stepLabel1').className = index > 1 ? 'is-done' : index === 1 ? 'is-active' : '';
+            document.getElementById('stepLabel2').className = index > 2 ? 'is-done' : index === 2 ? 'is-active' : '';
+            document.getElementById('stepLabel3').className = index === 3 ? 'is-active' : '';
+            registerStep.hidden = index !== 1;
+            verifyStep.hidden = index !== 2;
+            doneStep.hidden = index !== 3;
+        }
+
+        document.querySelectorAll('.seg button').forEach(function (button) {
+            button.addEventListener('click', function () {
+                state.type = button.dataset.type;
+                document.querySelectorAll('.seg button').forEach(function (item) {
+                    const active = item === button;
+                    item.classList.toggle('is-active', active);
+                    item.setAttribute('aria-pressed', String(active));
+                });
+                const isCompany = state.type === 'LEGAL_ENTITY';
+                document.getElementById('companyFields').hidden = !isCompany;
+                document.getElementById('regNameLabel').innerHTML = isCompany
+                    ? 'Название компании <span class="req">*</span>'
+                    : 'ФИО <span class="req">*</span>';
+                document.getElementById('regName').placeholder = isCompany
+                    ? 'ООО «ПримерСтрой»'
+                    : 'Иванов Иван Иванович';
+            });
+        });
+
+        function normalizePhone(value) {
+            let digits = String(value || '').replace(/\D+/g, '');
+            if (digits.startsWith('80') && digits.length === 11) {
+                digits = digits.slice(2);
+            } else if (digits.length === 9) {
+                digits = '375' + digits;
+            }
+            return digits.length === 12 && digits.startsWith('375') ? '+' + digits : '';
+        }
+
+        function maskPhone(phone) {
+            return phone.length > 8 ? phone.slice(0, 5) + '***' + phone.slice(-4) : phone;
+        }
+
+        async function parseError(response, fallback) {
+            let body = null;
+            try { body = await response.json(); } catch (error) { body = null; }
+            if (body && Array.isArray(body.detail) && body.detail.length) {
+                return body.detail[0].msg || fallback;
+            }
+            return apiErrorMessage(body, fallback);
+        }
+
+        async function sendCode() {
+            const response = await apiFetch('/api/v1/auth/email/send-code', {
+                method: 'POST'
+            });
+            if (!response.ok) {
+                throw new Error(await parseError(response, 'Не удалось отправить код'));
+            }
+            const data = await response.json();
+            const hint = document.getElementById('debugCodeHint');
+            if (data.debug_code) {
+                hint.hidden = false;
+                hint.innerHTML = 'Код для проверки в разработке: <code></code>';
+                hint.querySelector('code').textContent = data.debug_code;
+            } else {
+                hint.hidden = true;
+            }
+            startCountdown(data.retry_after || 60);
+        }
+
+        function startCountdown(seconds) {
+            state.countdown = seconds;
+            resendBtn.disabled = true;
+            resendBtn.style.opacity = '0.5';
+            if (state.timer) {
+                clearInterval(state.timer);
+            }
+            const tick = function () {
+                if (state.countdown <= 0) {
+                    clearInterval(state.timer);
+                    resendBtn.disabled = false;
+                    resendBtn.style.opacity = '';
+                    resendBtn.textContent = 'Отправить код повторно';
+                    return;
+                }
+                resendBtn.textContent = 'Повторить через ' + state.countdown + ' сек.';
+                state.countdown -= 1;
+            };
+            tick();
+            state.timer = setInterval(tick, 1000);
+        }
+
+        registerStep.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            showError('');
+
+            if (Date.now() - formStartedAt < 1200) {
+                showError('Проверьте данные и отправьте форму ещё раз.');
+                return;
+            }
+
+            const isCompany = state.type === 'LEGAL_ENTITY';
+            const name = document.getElementById('regName').value.trim();
+            const phone = normalizePhone(document.getElementById('regPhone').value);
+            const email = document.getElementById('regEmail').value.trim().toLowerCase();
+            const password = document.getElementById('regPassword').value;
+            const unp = document.getElementById('regUnp').value.trim();
+
+            if (!name || name.length < 2) {
+                showError(isCompany ? 'Укажите название компании' : 'Укажите ФИО');
+                return;
+            }
+            if (!phone) {
+                showError('Телефон должен быть в формате +375XXXXXXXXX');
+                return;
+            }
+            if (isCompany && !/^\d{9}$/.test(unp)) {
+                showError('УНП — 9 цифр');
+                return;
+            }
+            if (!document.getElementById('regAgree').checked) {
+                showError('Подтвердите согласие с условиями');
+                return;
+            }
+
+            const payload = {
+                email: email,
+                password: password,
+                phone: phone,
+                full_name_or_company: name,
+                customer_type: state.type,
+                website: document.getElementById('regWebsite').value
+            };
+            if (isCompany) {
+                payload.company_name = name;
+                payload.unp = unp;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Создаём аккаунт...';
+            state.phone = phone;
+            state.email = email;
+
+            try {
+                const registerResponse = await fetch('/api/v1/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!registerResponse.ok) {
+                    throw new Error(await parseError(registerResponse, 'Не удалось зарегистрироваться'));
+                }
+
+                const loginResponse = await fetch('/api/v1/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: email, password: password })
+                });
+                if (!loginResponse.ok) {
+                    throw new Error(await parseError(loginResponse, 'Аккаунт создан, но вход не выполнен. Войдите вручную.'));
+                }
+                const tokens = await loginResponse.json();
+                localStorage.setItem('access_token', tokens.access_token);
+                if (tokens.refresh_token) {
+                    localStorage.setItem('refresh_token', tokens.refresh_token);
+                }
+                localStorage.setItem('user_data', JSON.stringify(tokens.user || {}));
+                document.cookie = 'access_token=' + tokens.access_token + '; path=/; SameSite=Lax; max-age=86400';
+                updateAuthUI();
+
+                document.getElementById('verifyEmailLabel').textContent = email;
+                setStep(2);
+                try {
+                    await sendCode();
+                } catch (error) {
+                    showError(error.message);
+                }
+                document.getElementById('verifyCode').focus();
+            } catch (error) {
+                showError(error.message);
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Создать аккаунт';
+            }
+        });
+
+        document.getElementById('verifyForm').addEventListener('submit', async function (event) {
+            event.preventDefault();
+            showError('');
+            const code = document.getElementById('verifyCode').value.replace(/\D+/g, '');
+            if (code.length !== 6) {
+                showError('Введите 6 цифр из письма');
+                return;
+            }
+
+            verifyBtn.disabled = true;
+            verifyBtn.textContent = 'Проверяем...';
+            try {
+                const response = await apiFetch('/api/v1/auth/email/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: code })
+                });
+                if (!response.ok) {
+                    throw new Error(await parseError(response, 'Неверный код'));
+                }
+                const user = getCurrentUser();
+                user.email_verified_at = new Date().toISOString();
+                localStorage.setItem('user_data', JSON.stringify(user));
+                setStep(3);
+                showToast('Email подтверждён', 'success');
+                window.setTimeout(function () { window.location.href = '/cabinet'; }, 1200);
+            } catch (error) {
+                showError(error.message);
+                verifyBtn.disabled = false;
+                verifyBtn.textContent = 'Подтвердить email';
+            }
+        });
+
+        resendBtn.addEventListener('click', async function () {
+            showError('');
+            try {
+                await sendCode();
+                showToast('Код отправлен повторно', 'success');
+            } catch (error) {
+                showError(error.message);
+            }
+        });
+    })();
+</script>
+{% endblock %}

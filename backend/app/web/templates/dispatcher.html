@@ -1,408 +1,681 @@
-{% extends "base.html" %}
+{% extends "base_v2.html" %}
 {% block title %}Диспетчерская парка спецтехники — СпецТехАренда{% endblock %}
 
+{% block styles %}
+<style>
+    .queue-card.has-conflict {
+        border: 1px solid #c53030;
+        box-shadow: 0 0 0 3px rgba(197, 48, 48, 0.12);
+    }
+    .queue-alert {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 8px 0 10px;
+        padding: 11px 13px;
+        border: 1px solid #f0b4b4;
+        border-radius: 10px;
+        background: #fff1f0;
+        color: #9b1c1c;
+        font-size: 13px;
+        line-height: 1.45;
+    }
+    .queue-alert strong {
+        font-size: 13.5px;
+        letter-spacing: 0.01em;
+    }
+    .queue-alert.is-danger {
+        border-color: #e08a8a;
+        background: #ffe3e3;
+    }
+    .queue-items > div {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .tab-count.is-danger {
+        background: #c53030;
+        color: #fff;
+        animation: conflictPulse 1.8s ease-in-out infinite;
+    }
+    @keyframes conflictPulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(197, 48, 48, 0.45); }
+        50% { box-shadow: 0 0 0 6px rgba(197, 48, 48, 0); }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+<div class="container workspace">
 
-    <!-- Заголовок панели диспетчера (High-Density Dispatcher Header) -->
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-3 border-b border-slate-200 gap-3 mb-5">
+    <div class="ws-head">
         <div>
-            <div class="flex items-center space-x-1.5 text-[11px] text-slate-500 mb-0.5">
-                <a href="/" class="hover:text-slate-900">Главная</a>
-                <span>/</span>
-                <span class="text-amber-700 font-semibold">Управление парком</span>
-            </div>
-            <h1 class="text-xl sm:text-2xl font-black text-slate-950 tracking-tight flex items-center gap-2">
-                Панель управления парком спецтехники
-                <span class="text-xs font-bold bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full">
-                    Диспетчер
-                </span>
+            <nav class="breadcrumbs" aria-label="Хлебные крошки">
+                <a href="/">Главная</a>
+                <span aria-hidden="true">/</span>
+                <span>Управление парком</span>
+            </nav>
+            <h1>
+                Панель управления парком
+                <span class="badge is-dark">Диспетчер</span>
             </h1>
+            <p>Очередь заявок, занятость машин и сервисные статусы парка.</p>
         </div>
 
-        <div class="flex items-center space-x-2">
-            <button onclick="refreshDashboard()" class="bg-white hover:bg-slate-50 text-slate-800 font-bold px-3 py-1.5 rounded-lg text-xs border border-slate-200 shadow-2xs transition flex items-center gap-1.5">
-                <span>🔄 Обновить</span>
-            </button>
-            <span class="text-xs text-slate-500 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono" id="currentTime">--:--:--</span>
+        <div class="ws-actions">
+            <button type="button" onclick="refreshDashboard()" class="btn btn-outline">Обновить</button>
+            <span class="page-aside mono" id="currentTime">--:--:--</span>
         </div>
     </div>
 
-    <!-- КОМПАКТНЫЙ БЛОК КЛЮЧЕВЫХ МЕТРИК (Вариант А, краткий, без темного оверкилла Fleet) -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        
-        <!-- 1. Загрузка парка -->
-        <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-label">
                 <span>Загрузка парка</span>
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="legend-dot is-free" aria-hidden="true"></span>
             </div>
-            <div class="mt-2 flex items-baseline gap-1.5">
-                <span id="kpiUtilization" class="text-2xl font-black text-slate-950">0%</span>
-                <span class="text-[11px] text-slate-400 font-medium">утилизация</span>
+            <div class="kpi-value">
+                <strong id="kpiUtilization">0%</strong>
+                <span>утилизация</span>
             </div>
-            <div class="mt-2.5 pt-2 border-t border-slate-100 flex justify-between text-[11px] text-slate-600 font-medium">
-                <span>В работе: <b id="kpiRented" class="text-slate-900">0</b></span>
-                <span>Свободно: <b id="kpiAvail" class="text-emerald-700">0</b></span>
-                <span>На ТО: <b id="kpiMaint" class="text-rose-600">0</b></span>
+            <div class="kpi-foot">
+                <span>В работе: <b id="kpiRented">0</b></span>
+                <span>Свободно: <b id="kpiAvail" class="is-ok">0</b></span>
+                <span>На ТО: <b id="kpiMaint" class="is-warn">0</b></span>
             </div>
         </div>
 
-        <!-- 2. Очередь заявок -->
-        <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+        <div class="kpi-card">
+            <div class="kpi-label">
                 <span>Очередь заявок</span>
-                <span class="text-xs">📋</span>
+                <span class="mono">Q</span>
             </div>
-            <div class="mt-2 flex items-baseline gap-1.5">
-                <span id="kpiPending" class="text-2xl font-black text-amber-600">0</span>
-                <span class="text-[11px] text-slate-400 font-medium">на рассмотрении</span>
+            <div class="kpi-value">
+                <strong id="kpiPending">0</strong>
+                <span>на рассмотрении</span>
             </div>
-            <div class="mt-2.5 pt-2 border-t border-slate-100 flex justify-between text-[11px] text-slate-600 font-medium">
-                <span>Документов: <b id="kpiDocs" class="text-amber-700">0</b></span>
-                <span>В работе: <b id="kpiActive" class="text-slate-900">0</b></span>
-                <span>Завершено: <b id="kpiCompleted" class="text-slate-900">0</b></span>
+            <div class="kpi-foot">
+                <span>Документов: <b id="kpiDocs" class="is-warn">0</b></span>
+                <span>В работе: <b id="kpiActive">0</b></span>
+                <span>Завершено: <b id="kpiCompleted">0</b></span>
             </div>
         </div>
 
-        <!-- 3. Оплаченная выручка (ЗАО «Альфа-Банк») -->
-        <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+        <div class="kpi-card">
+            <div class="kpi-label">
                 <span>Выручка (Альфа-Банк)</span>
-                <span class="text-xs">🏦</span>
+                <span class="mono">BYN</span>
             </div>
-            <div class="mt-2 flex items-baseline gap-1">
-                <span id="kpiRevenue" class="text-2xl font-black text-emerald-700">0.00</span>
-                <span class="text-[11px] font-semibold text-slate-500">BYN</span>
+            <div class="kpi-value">
+                <strong id="kpiRevenue">0.00</strong>
+                <span>BYN</span>
             </div>
-            <div class="mt-2.5 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                Поступившие безналичные платежи
-            </div>
-        </div>
-
-        <!-- 4. Дебиторская задолженность -->
-        <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <span>Дебиторская задолж.</span>
-                <span class="text-xs">💳</span>
-            </div>
-            <div class="mt-2 flex items-baseline gap-1">
-                <span id="kpiPendingRev" class="text-2xl font-black text-amber-700">0.00</span>
-                <span class="text-[11px] font-semibold text-slate-500">BYN</span>
-            </div>
-            <div class="mt-2.5 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                Выставлено по счетам к оплате
+            <div class="kpi-foot">
+                <span>Поступившие безналичные платежи</span>
             </div>
         </div>
 
+        <div class="kpi-card">
+            <div class="kpi-label">
+                <span>Дебиторская задолженность</span>
+                <span class="mono">BYN</span>
+            </div>
+            <div class="kpi-value">
+                <strong id="kpiPendingRev">0.00</strong>
+                <span>BYN</span>
+            </div>
+            <div class="kpi-foot">
+                <span>Выставлено по счетам к оплате</span>
+            </div>
+        </div>
     </div>
 
-    <!-- Вкладки управления высокой плотности (Tabs) -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden mb-8">
-        
-        <!-- Панель переключения вкладок -->
-        <div class="flex border-b border-slate-200 bg-slate-50/50 px-3 pt-2 gap-1 overflow-x-auto">
-            <button onclick="switchTab('ordersTab')" id="tabBtnOrders" class="tab-btn px-4 py-2 font-bold text-xs border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition">
-                <span>📋 Оперативные заявки</span>
-                <span id="tabPendingBadge" class="bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded-full text-[10px] font-black">0</span>
-            </button>
-            <button onclick="switchTab('timelineTab')" id="tabBtnTimeline" class="tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition">
-                <span>📅 Шахматка занятости (Timeline)</span>
-            </button>
-            <button onclick="switchTab('fleetTab')" id="tabBtnFleet" class="tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition">
-                <span>🚜 Парк техники и ТО</span>
-            </button>
+    <div class="ws-tabs" role="tablist" aria-label="Разделы диспетчерской">
+        <button type="button" role="tab" onclick="switchTab('ordersTab')" id="tabBtnOrders" class="ws-tab is-active" aria-selected="true">
+            <span>Оперативные заявки</span>
+            <span id="tabPendingBadge" class="tab-count">0</span>
+            <span id="tabConflictBadge" class="tab-count is-danger" hidden title="Заявки на одну технику в пересекающееся время">⚠ 0</span>
+        </button>
+        <button type="button" role="tab" onclick="switchTab('timelineTab')" id="tabBtnTimeline" class="ws-tab" aria-selected="false">
+            <span>Шахматка занятости</span>
+        </button>
+        <button type="button" role="tab" onclick="switchTab('fleetTab')" id="tabBtnFleet" class="ws-tab" aria-selected="false">
+            <span>Парк техники и ТО</span>
+        </button>
+    </div>
+
+    <section id="ordersTab" class="ws-panel" role="tabpanel" aria-labelledby="tabBtnOrders">
+        <div class="status-filters" id="orderStatusFilters">
+            <button type="button" onclick="filterOrders('', this)" class="status-btn is-active">Все</button>
+            <button type="button" onclick="filterOrders('UNDER_REVIEW', this)" class="status-btn">Проверка документов</button>
+            <button type="button" onclick="filterOrders('APPROVED', this)" class="status-btn">Одобрены</button>
+            <button type="button" onclick="filterOrders('IN_PROGRESS', this)" class="status-btn">В работе на объекте</button>
+            <button type="button" onclick="filterOrders('COMPLETED', this)" class="status-btn">Завершены</button>
         </div>
 
-        <!-- 1. ВКЛАДКА: ЗАЯВКИ И ОПЕРАТИВНАЯ РАБОТА ДИСПЕТЧЕРА -->
-        <div id="ordersTab" class="p-4 sm:p-5">
-            <!-- Быстрые фильтры статусов -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100 mb-4">
-                <div class="flex flex-wrap gap-1" id="orderStatusFilters">
-                    <button onclick="filterOrders('')" class="status-btn active-st px-2.5 py-1 rounded-md text-xs font-bold bg-slate-900 text-white">Все</button>
-                    <button onclick="filterOrders('UNDER_REVIEW')" class="status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Проверка документов</button>
-                    <button onclick="filterOrders('APPROVED')" class="status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Одобрены</button>
-                    <button onclick="filterOrders('IN_PROGRESS')" class="status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">В работе на объекте</button>
-                    <button onclick="filterOrders('COMPLETED')" class="status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Завершены</button>
-                </div>
-            </div>
-
-            <!-- Реестр оперативных заявок -->
-            <div id="dispatcherOrdersList" class="space-y-3">
-                <div class="text-center py-8 text-slate-400 text-xs">Загрузка оперативной ленты...</div>
-            </div>
+        <div id="dispatcherOrdersList" class="ws-stack">
+            <div class="loading-block">Загрузка оперативной ленты...</div>
         </div>
+    </section>
 
-        <!-- 2. ВКЛАДКА: ШАХМАТКА ЗАНЯТОСТИ ТЕХНИКИ (TIMELINE - ВАРИАНТ А) -->
-        <div id="timelineTab" class="p-4 sm:p-5 hidden">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-3 border-b border-slate-100 gap-2 mb-4">
-                <div>
-                    <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Интерактивный календарный Timeline занятости машин</h3>
-                    <p class="text-[11px] text-slate-500">Распределение парка спецтехники по дням и строительным объектам</p>
-                </div>
-                <!-- Легенда статусов шахматки -->
-                <div class="flex items-center space-x-3 text-[11px]">
-                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Свободна</span>
-                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span> Заказ на объекте</span>
-                    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span> ТО / Ремонт</span>
-                </div>
+    <section id="timelineTab" class="ws-panel hidden" role="tabpanel" aria-labelledby="tabBtnTimeline">
+        <div class="panel-head">
+            <div>
+                <h2>Шахматка занятости</h2>
+                <p>Распределение парка по дням и строительным объектам</p>
             </div>
-
-            <div id="timelineGantt" class="space-y-3">
-                <div class="text-center py-8 text-slate-400 text-xs">Загрузка шахматки занятости...</div>
+            <div class="timeline-legend">
+                <span class="legend-item"><span class="legend-dot is-free"></span> Свободна</span>
+                <span class="legend-item"><span class="legend-dot is-busy"></span> Заказ на объекте</span>
+                <span class="legend-item"><span class="legend-dot is-maint"></span> ТО / Ремонт</span>
             </div>
         </div>
 
-        <!-- 3. ВКЛАДКА: ПАРК СПЕЦТЕХНИКИ И УПРАВЛЕНИЕ ТО (ВАРИАНТ Б) -->
-        <div id="fleetTab" class="p-4 sm:p-5 hidden">
-            <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-3">
-                <div>
-                    <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Реестр парка спецтехники и статусы доступности</h3>
-                    <p class="text-[11px] text-slate-500">Управление ТО: перевод в статус MAINTENANCE блокирует онлайн-бронирование в каталоге</p>
+        <div id="timelineGantt" class="ws-stack">
+            <div class="loading-block">Загрузка шахматки занятости...</div>
+        </div>
+    </section>
+
+    <section id="fleetTab" class="ws-panel hidden" role="tabpanel" aria-labelledby="tabBtnFleet">
+        <div class="panel-head">
+            <div>
+                <h2>Реестр парка и статусы доступности</h2>
+                <p>Добавляйте технику, редактируйте тарифы и управляйте категориями. Перевод в MAINTENANCE блокирует онлайн-бронирование.</p>
+            </div>
+            <div class="ws-actions" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" onclick="openEquipmentModal()" class="btn btn-dark">+ Добавить технику</button>
+                <button type="button" onclick="openCategoriesModal()" class="btn btn-outline">Категории</button>
+                <label for="fleetShowArchived" class="muted" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                    <input type="checkbox" id="fleetShowArchived" onchange="loadFleetTable()">
+                    Показать архив
+                </label>
+            </div>
+        </div>
+
+        <div class="table-scroll">
+            <table class="data-table" style="min-width:980px;">
+                <thead>
+                    <tr>
+                        <th>Машина / Модель</th>
+                        <th>Категория</th>
+                        <th>Единиц</th>
+                        <th>Доставка</th>
+                        <th>Тариф</th>
+                        <th>Статус</th>
+                        <th>Сервисные пометки ТО</th>
+                        <th style="text-align:right;">Действие</th>
+                    </tr>
+                </thead>
+                <tbody id="fleetTableBody">
+                    <tr><td colspan="8" class="muted">Загрузка автопарка...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+
+<div id="contractModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="contractModalTitle">
+    <div class="modal-panel is-wide">
+        <div class="modal-head">
+            <div>
+                <p>Подготовка документов</p>
+                <h2 id="contractModalTitle">Окно договора аренды</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeContractModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <form id="contractDataForm" class="modal-form" onsubmit="saveAndGenerateDocs(event)">
+            <div class="modal-body">
+                <input type="hidden" id="cmOrderId">
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="cmContractNumber">Номер договора аренды <span class="req">*</span></label>
+                        <input type="text" id="cmContractNumber" required>
+                    </div>
+                    <div class="field">
+                        <label for="cmContractDate">Дата договора <span class="req">*</span></label>
+                        <input type="date" id="cmContractDate" required>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Юридические реквизиты арендатора</p>
+
+                    <div class="form-grid">
+                        <div class="field field-full">
+                            <label for="cmLegalName">Полное наименование организации</label>
+                            <input type="text" id="cmLegalName" placeholder="ОАО «МинскПромСтрой»">
+                        </div>
+                        <div class="field">
+                            <label for="cmUnp">УНП (9 цифр)</label>
+                            <input type="text" id="cmUnp" maxlength="9" placeholder="100123456">
+                        </div>
+                        <div class="field">
+                            <label for="cmLegalAddress">Юридический адрес</label>
+                            <input type="text" id="cmLegalAddress" placeholder="г. Минск, пр-т Независимости, 168">
+                        </div>
+                        <div class="field">
+                            <label for="cmSignatoryName">ФИО подписанта (директор)</label>
+                            <input type="text" id="cmSignatoryName" placeholder="Сидоров П.И.">
+                        </div>
+                        <div class="field">
+                            <label for="cmSignatoryBasis">Основание полномочий</label>
+                            <input type="text" id="cmSignatoryBasis" placeholder="Устава">
+                        </div>
+                    </div>
+
+                    <div class="form-grid form-grid-3" style="margin-top:14px;">
+                        <div class="field">
+                            <label for="cmBankName">Банк заказчика</label>
+                            <input type="text" id="cmBankName" placeholder="ОАО «Приорбанк»">
+                        </div>
+                        <div class="field">
+                            <label for="cmBankBik">БИК банка</label>
+                            <input type="text" id="cmBankBik" placeholder="PJCBBY2X">
+                        </div>
+                        <div class="field">
+                            <label for="cmIban">IBAN расчётный счёт</label>
+                            <input type="text" id="cmIban" placeholder="BY88 PJCB 3012...">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Приёмка техники на стройплощадке (прораб)</p>
+
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="cmForemanName">ФИО ответственного на объекте</label>
+                            <input type="text" id="cmForemanName" placeholder="Ковалев А.С.">
+                        </div>
+                        <div class="field">
+                            <label for="cmForemanPhone">Телефон на объекте</label>
+                            <input type="text" id="cmForemanPhone" placeholder="+375293334455">
+                        </div>
+                        <div class="field field-full">
+                            <label for="cmForemanBasis">Документ полномочий на приёмку</label>
+                            <input type="text" id="cmForemanBasis" placeholder="Спецификации к договору">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <div class="field">
+                        <label for="cmManagerNotes">Служебные примечания диспетчера</label>
+                        <textarea id="cmManagerNotes" rows="2" placeholder="Согласован заезд трала через КПП-2"></textarea>
+                    </div>
                 </div>
             </div>
 
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
+            <div class="modal-foot">
+                <button type="button" onclick="closeContractModal()" class="btn btn-outline">Закрыть</button>
+                <button type="submit" id="genDocsBtn" class="btn btn-dark">Выпустить PDF (Договор, Акты, Счёт)</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="inspectionModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="inspModalTitle">
+    <div class="modal-panel is-mid">
+        <div class="modal-head">
+            <div>
+                <p>Инструментальный контроль</p>
+                <h2 id="inspModalTitle">Акт приёмки машины</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeInspectionModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <form id="inspectionForm" class="modal-form" onsubmit="submitInspection(event)">
+            <div class="modal-body">
+                <input type="hidden" id="inspOrderId">
+                <input type="hidden" id="inspItemId">
+                <input type="hidden" id="inspMode" value="start">
+
+                <p class="notice" id="inspNotice">
+                    Замеры моточасов и остатка топлива фиксируются для исключения сливов. Стоимость договора остаётся строго фиксированной.
+                </p>
+
+                <div class="form-grid" id="inspStartFields" style="margin-top:14px;">
+                    <div class="field">
+                        <label for="inspStartHourMeter">Счётчик моточасов при передаче (м/ч) <span class="req">*</span></label>
+                        <input type="number" step="0.1" id="inspStartHourMeter" required placeholder="1520.0">
+                    </div>
+                    <div class="field">
+                        <label for="inspStartFuelLiters">Топливо в баке при передаче (литры) <span class="req">*</span></label>
+                        <input type="number" step="0.1" id="inspStartFuelLiters" required placeholder="300.0">
+                    </div>
+                </div>
+
+                <div class="form-grid" id="inspEndFields" style="margin-top:14px;" hidden>
+                    <div class="field">
+                        <label for="inspEndHourMeter">Счётчик моточасов при возврате (м/ч) <span class="req">*</span></label>
+                        <input type="number" step="0.1" id="inspEndHourMeter" placeholder="1530.0">
+                    </div>
+                    <div class="field">
+                        <label for="inspEndFuelLiters">Топливо в баке при возврате (литры) <span class="req">*</span></label>
+                        <input type="number" step="0.1" id="inspEndFuelLiters" placeholder="120.0">
+                    </div>
+                </div>
+
+                <div class="field" style="margin-top:14px;">
+                    <label for="inspDefects">Замечания при осмотре / дефекты</label>
+                    <textarea id="inspDefects" rows="2" placeholder="Замечаний нет. Гидравлика сухая, бак опечатан"></textarea>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" onclick="closeInspectionModal()" class="btn btn-outline">Отмена</button>
+                <button type="submit" class="btn btn-dark">Зафиксировать в Акте</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="rejectModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="rejectModalTitle">
+    <div class="modal-panel is-narrow">
+        <div class="modal-head">
+            <div>
+                <p>Отклонение заявки</p>
+                <h2 id="rejectModalTitle">Причина отказа</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeRejectModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <form id="rejectForm" class="modal-form" onsubmit="submitReject(event)">
+            <div class="modal-body">
+                <input type="hidden" id="rejectOrderId">
+                <p class="notice" id="rejectOrderNotice">—</p>
+                <div class="field">
+                    <label for="rejectReason">Причина отказа <span class="req">*</span></label>
+                    <textarea id="rejectReason" rows="3" required maxlength="1000" placeholder="Например: нет свободной машины на выбранные даты"></textarea>
+                    <p class="field-note">Причина увидит клиент в кабинете. Она обязательна для отклонения заявки.</p>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" onclick="closeRejectModal()" class="btn btn-outline">Отмена</button>
+                <button type="submit" class="btn is-danger" id="rejectSubmitBtn">Отклонить заявку</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="equipmentModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="equipmentModalTitle">
+    <div class="modal-panel is-wide">
+        <div class="modal-head">
+            <div>
+                <p>Автопарк</p>
+                <h2 id="equipmentModalTitle">Добавление техники</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeEquipmentModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <form id="equipmentForm" class="modal-form" onsubmit="submitEquipment(event)">
+            <div class="modal-body">
+                <input type="hidden" id="equipFormId">
+                <p class="field-note text-danger" id="equipFormError" hidden></p>
+
+                <div class="form-grid">
+                    <div class="field field-full">
+                        <label for="equipName">Название / модель <span class="req">*</span></label>
+                        <input type="text" id="equipName" required minlength="2" maxlength="255" placeholder="Гусеничный экскаватор CAT 320 GC">
+                    </div>
+                    <div class="field">
+                        <label for="equipCategory">Категория <span class="req">*</span></label>
+                        <select id="equipCategory" required onchange="onEquipmentCategoryChange()">
+                            <option value="">Загрузка категорий...</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="equipStatus">Статус</label>
+                        <select id="equipStatus">
+                            <option value="AVAILABLE">В строю</option>
+                            <option value="MAINTENANCE">На ТО / ремонте</option>
+                            <option value="ARCHIVED">Архив</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="equipUnitsCount">Количество единиц</label>
+                        <input type="number" id="equipUnitsCount" min="1" max="999" step="1" value="1">
+                        <p class="field-note">Сколько одинаковых машин этой модели в парке</p>
+                    </div>
+                    <div class="field field-full">
+                        <label for="equipDescription">Описание <span class="req">*</span></label>
+                        <textarea id="equipDescription" rows="3" required minlength="5" placeholder="Назначение, класс машины, особенности эксплуатации"></textarea>
+                    </div>
+                </div>
+
+                <div class="form-grid form-grid-3">
+                    <div class="field">
+                        <label for="equipPriceShift">Цена за смену, BYN <span class="req">*</span></label>
+                        <input type="number" step="0.01" min="0.01" id="equipPriceShift" required placeholder="1000.00">
+                    </div>
+                    <div class="field">
+                        <label for="equipPriceHour">Цена за час, BYN <span class="req">*</span></label>
+                        <input type="number" step="0.01" min="0.01" id="equipPriceHour" required placeholder="150.00">
+                    </div>
+                    <div class="field">
+                        <label for="equipOvertimeRate">Переработка за час, BYN</label>
+                        <input type="number" step="0.01" min="0.01" id="equipOvertimeRate" placeholder="180.00">
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="equipDeliveryType">Тип доставки</label>
+                        <select id="equipDeliveryType">
+                            <option value="SELF_PROPELLED">Своим ходом</option>
+                            <option value="LOWBOY_TRAILER">Трал / низкорамник</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="equipDeliveryPrice">Стоимость доставки, BYN</label>
+                        <input type="number" step="0.01" min="0" id="equipDeliveryPrice" placeholder="0.00">
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Оператор и допуски</p>
+                    <div class="checkbox-row">
+                        <label><input type="checkbox" id="equipHasOperator" checked> Предоставляем оператора</label>
+                    </div>
+                    <div class="checkbox-row">
+                        <label><input type="checkbox" id="equipAllowWithoutOperator"> Разрешаем аренду без оператора</label>
+                    </div>
+                    <div class="field" style="margin-top:12px;">
+                        <label for="equipOperatorDoc">Требуемое удостоверение / допуск</label>
+                        <input type="text" id="equipOperatorDoc" maxlength="255" placeholder="Удостоверение машиниста 6 разряда">
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Технические характеристики</p>
+                    <p class="field-note" id="equipSpecsHint">Выберите категорию — набор характеристик подстроится автоматически.</p>
+                    <div class="form-grid" id="equipSpecFields"></div>
+
+                    <div style="margin-top:14px;">
+                        <p class="field-label" style="margin-bottom:8px;">Дополнительные характеристики</p>
+                        <div id="equipExtraSpecRows" style="display:grid; gap:8px;"></div>
+                        <button type="button" class="btn btn-outline is-small" onclick="addExtraSpecRow()" style="margin-top:8px;">+ Добавить характеристику</button>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <p class="field-label" style="margin-bottom:10px;">Фотография техники</p>
+                    <div class="field">
+                        <label for="equipPhoto">Загрузить фото (.jpg, .png, .webp, до 10 МБ)</label>
+                        <input type="file" id="equipPhoto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onchange="previewEquipmentPhoto(this)">
+                        <p class="field-note" id="equipPhotoNote" hidden></p>
+                        <img id="equipPhotoPreview" alt="Предпросмотр фотографии техники" hidden style="margin-top:10px; max-width:220px; max-height:150px; border:1px solid #ddd; border-radius:6px; object-fit:cover;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" onclick="closeEquipmentModal()" class="btn btn-outline">Отмена</button>
+                <button type="submit" class="btn btn-yellow" id="equipSubmitBtn">Сохранить технику</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="categoriesModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="categoriesModalTitle">
+    <div class="modal-panel is-wide">
+        <div class="modal-head">
+            <div>
+                <p>Справочник</p>
+                <h2 id="categoriesModalTitle">Категории техники</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeCategoriesModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="modal-body">
+            <p class="field-note text-danger" id="categoryFormError" hidden></p>
+
+            <div class="table-scroll">
+                <table class="data-table" style="min-width:0;">
                     <thead>
-                        <tr class="border-b border-slate-200 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                            <th class="py-2">Машина / Модель</th>
-                            <th class="py-2">Категория</th>
-                            <th class="py-2">Доставка</th>
-                            <th class="py-2">Тариф</th>
-                            <th class="py-2">Статус</th>
-                            <th class="py-2">Сервисные пометки ТО</th>
-                            <th class="py-2 text-right">Действие</th>
+                        <tr>
+                            <th>Название</th>
+                            <th>Slug</th>
+                            <th>Техника</th>
+                            <th style="text-align:right;">Действие</th>
                         </tr>
                     </thead>
-                    <tbody id="fleetTableBody">
-                        <tr><td colspan="7" class="py-6 text-center text-slate-400">Загрузка автопарка...</td></tr>
+                    <tbody id="categoriesTableBody">
+                        <tr><td colspan="4" class="muted">Загрузка категорий...</td></tr>
                     </tbody>
                 </table>
             </div>
+
+            <form id="categoryForm" class="modal-form" onsubmit="submitCategory(event)" style="margin-top:18px;">
+                <input type="hidden" id="categoryFormId">
+                <p class="field-label" id="categoryFormTitle" style="margin-bottom:10px;">Новая категория</p>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="categoryName">Название <span class="req">*</span></label>
+                        <input type="text" id="categoryName" required minlength="2" maxlength="100" placeholder="Мини-погрузчики" oninput="autoFillCategorySlug()">
+                    </div>
+                    <div class="field">
+                        <label for="categorySlug">Slug <span class="req">*</span></label>
+                        <input type="text" id="categorySlug" required minlength="2" maxlength="100" pattern="[a-z0-9\-]+" placeholder="mini-loaders">
+                    </div>
+                    <div class="field field-full">
+                        <label for="categoryDescription">Описание</label>
+                        <textarea id="categoryDescription" rows="2" placeholder="Короткое описание категории"></textarea>
+                    </div>
+                    <div class="field field-full">
+                        <label for="categoryImageUrl">Ссылка на изображение</label>
+                        <input type="text" id="categoryImageUrl" maxlength="500" placeholder="/static/v2/cat-excavator.jpg">
+                    </div>
+                </div>
+                <div class="modal-foot" style="padding:14px 0 0; border-top:1px solid #e6e6e6; margin-top:14px;">
+                    <button type="button" class="btn btn-outline" onclick="resetCategoryForm()">Очистить</button>
+                    <button type="submit" class="btn btn-yellow" id="categorySubmitBtn">Создать категорию</button>
+                </div>
+            </form>
         </div>
-
-    </div>
-
-</div>
-
-<!-- МОДАЛЬНОЕ ОКНО 1: ОКНО ДОГОВОРА (МЕНЕДЖЕРСКОЕ РЕДАКТИРОВАНИЕ И ВЫПУСК PDF) -->
-<div id="contractModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 hidden">
-    <div class="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[92vh] overflow-y-auto border border-slate-200 p-5 text-xs">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-                <span class="text-[10px] font-black text-amber-600 uppercase tracking-wider">Подготовка документов</span>
-                <h3 id="contractModalTitle" class="text-base font-black text-slate-950 mt-0.5">Окно договора аренды</h3>
-            </div>
-            <button onclick="closeContractModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold p-1">✕</button>
-        </div>
-
-        <form id="contractDataForm" onsubmit="saveAndGenerateDocs(event)" class="mt-3.5 space-y-3.5">
-            <input type="hidden" id="cmOrderId">
-
-            <div class="grid grid-cols-2 gap-2.5">
-                <div>
-                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Номер договора аренды *</label>
-                    <input type="text" id="cmContractNumber" required class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium">
-                </div>
-                <div>
-                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Дата договора *</label>
-                    <input type="date" id="cmContractDate" required class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium">
-                </div>
-            </div>
-
-            <!-- Реквизиты Арендатора -->
-            <div class="p-3 bg-slate-50 rounded-xl space-y-2.5 border border-slate-200/80">
-                <span class="font-bold text-slate-800 text-[10px] uppercase tracking-wider block">Юридические реквизиты Арендатора</span>
-                <div>
-                    <label class="block font-medium text-slate-600 text-[11px] mb-0.5">Полное наименование организации</label>
-                    <input type="text" id="cmLegalName" placeholder="ОАО «МинскПромСтрой»" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                </div>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[11px] mb-0.5">УНП (9 цифр)</label>
-                        <input type="text" id="cmUnp" maxlength="9" placeholder="100123456" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[11px] mb-0.5">Юридический адрес</label>
-                        <input type="text" id="cmLegalAddress" placeholder="г. Минск, пр-т Независимости, 168" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[11px] mb-0.5">ФИО подписанта (директор)</label>
-                        <input type="text" id="cmSignatoryName" placeholder="Сидоров П.И." class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[11px] mb-0.5">Основание полномочий</label>
-                        <input type="text" id="cmSignatoryBasis" placeholder="Устава" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                    </div>
-                </div>
-                <div class="grid grid-cols-3 gap-2">
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[10px] mb-0.5">Банк заказчика</label>
-                        <input type="text" id="cmBankName" placeholder="ОАО «Приорбанк»" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[10px] mb-0.5">БИК банка</label>
-                        <input type="text" id="cmBankBik" placeholder="PJCBBY2X" class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-slate-600 text-[10px] mb-0.5">IBAN расчётный счёт</label>
-                        <input type="text" id="cmIban" placeholder="BY88 PJCB 3012..." class="w-full p-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Прораб на стройплощадке -->
-            <div class="p-3 bg-amber-50/60 rounded-xl space-y-2 border border-amber-200">
-                <span class="font-bold text-amber-950 text-[10px] uppercase tracking-wider block">Приёмка техники на стройплощадке (Прораб)</span>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block font-medium text-amber-900 text-[11px] mb-0.5">ФИО ответственного на объекте</label>
-                        <input type="text" id="cmForemanName" placeholder="Ковалев А.С." class="w-full p-1.5 bg-white border border-amber-200 rounded-lg text-xs">
-                    </div>
-                    <div>
-                        <label class="block font-medium text-amber-900 text-[11px] mb-0.5">Телефон на объекте</label>
-                        <input type="text" id="cmForemanPhone" placeholder="+375293334455" class="w-full p-1.5 bg-white border border-amber-200 rounded-lg text-xs">
-                    </div>
-                </div>
-                <div>
-                    <label class="block font-medium text-amber-900 text-[11px] mb-0.5">Документ полномочий на приёмку</label>
-                    <input type="text" id="cmForemanBasis" placeholder="Спецификации к договору" class="w-full p-1.5 bg-white border border-amber-200 rounded-lg text-xs">
-                </div>
-            </div>
-
-            <!-- Примечания -->
-            <div>
-                <label class="block font-bold text-slate-700 text-[11px] mb-1">Служебные примечания диспетчера</label>
-                <textarea id="cmManagerNotes" rows="2" placeholder="Согласован заезд трала через КПП-2" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"></textarea>
-            </div>
-
-            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
-                <button type="button" onclick="closeContractModal()" class="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 font-bold hover:bg-slate-50 text-xs">
-                    Закрыть
-                </button>
-                <button type="submit" id="genDocsBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-1.5 rounded-lg shadow-xs transition text-xs">
-                    ⚡ Выпустить PDF (Договор, Акты, Счёт Альфа-Банка)
-                </button>
-            </div>
-        </form>
     </div>
 </div>
 
-<!-- МОДАЛЬНОЕ ОКНО 2: ПРИЁМКА НА ОБЪЕКТЕ (ИНСТРУМЕНТАЛЬНЫЙ КОНТРОЛЬ) -->
-<div id="inspectionModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 hidden">
-    <div class="bg-white rounded-xl shadow-xl max-w-md w-full border border-slate-200 p-5 text-xs">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+<div id="maintModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="maintModalTitle">
+    <div class="modal-panel is-narrow">
+        <div class="modal-head">
             <div>
-                <span class="text-[10px] font-black text-amber-600 uppercase tracking-wider">Инструментальный контроль</span>
-                <h3 id="inspModalTitle" class="text-sm font-black text-slate-950 mt-0.5">Акт приёмки машины</h3>
+                <p>Сервис</p>
+                <h2 id="maintModalTitle">Отправка на ТО / Ремонт</h2>
             </div>
-            <button onclick="closeInspectionModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
-        </div>
-
-        <form id="inspectionForm" onsubmit="submitInspection(event)" class="mt-3 space-y-3">
-            <input type="hidden" id="inspOrderId">
-            <input type="hidden" id="inspItemId">
-
-            <div class="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 text-[11px] leading-relaxed">
-                ℹ️ Замеры моточасов и остатка топлива фиксируются для исключения сливов. Стоимость договора остаётся строго фиксированной.
-            </div>
-
-            <div class="grid grid-cols-2 gap-2.5">
-                <div>
-                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Счётчик моточасов (м/ч) *</label>
-                    <input type="number" step="0.1" id="inspHourMeter" required placeholder="1520.0" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium">
-                </div>
-                <div>
-                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Топливо в баке (литры) *</label>
-                    <input type="number" step="0.1" id="inspFuelLiters" required placeholder="300.0" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium">
-                </div>
-            </div>
-
-            <div>
-                <label class="block font-bold text-slate-700 text-[11px] mb-1">Замечания при осмотре / дефекты</label>
-                <textarea id="inspDefects" rows="2" placeholder="Замечаний нет. Гидравлика сухая, бак опечатан" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"></textarea>
-            </div>
-
-            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
-                <button type="button" onclick="closeInspectionModal()" class="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 font-bold hover:bg-slate-50 text-xs">
-                    Отмена
-                </button>
-                <button type="submit" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-1.5 rounded-lg shadow-xs transition text-xs">
-                    Зафиксировать в Акте
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- МОДАЛЬНОЕ ОКНО 3: ПЕРЕВОД ТЕХНИКИ НА ТО / РЕМОНТ (ВАРИАНТ Б) -->
-<div id="maintModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 hidden">
-    <div class="bg-white rounded-xl shadow-xl max-w-sm w-full border border-slate-200 p-5 text-xs">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h3 id="maintModalTitle" class="text-sm font-black text-slate-950">Отправка на ТО / Ремонт</h3>
-            <button onclick="closeMaintModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
-        </div>
-
-        <form id="maintForm" onsubmit="submitMaintenance(event)" class="mt-3 space-y-3">
-            <input type="hidden" id="maintEquipId">
-            <input type="hidden" id="maintTargetStatus">
-
-            <div>
-                <label class="block font-bold text-slate-700 text-[11px] mb-1">Причина обслуживания / регламент ТО</label>
-                <textarea id="maintNotes" rows="3" required placeholder="Плановая замена гидравлического масла, фильтров..." class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"></textarea>
-            </div>
-
-            <div class="flex justify-end space-x-2 pt-2">
-                <button type="button" onclick="closeMaintModal()" class="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 font-bold hover:bg-slate-50">Отмена</button>
-                <button type="submit" class="bg-rose-600 hover:bg-rose-500 text-white font-bold px-4 py-1.5 rounded-lg shadow-xs transition">
-                    Подтвердить перевод на ТО
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- МОДАЛЬНОЕ ОКНО 4: ДЕТАЛИ БРОНИРОВАНИЯ ИЗ ШАХМАТКИ (TIMELINE MODAL) -->
-<div id="bookingDetailModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 hidden">
-    <div class="bg-white rounded-xl shadow-xl max-w-md w-full border border-slate-200 p-5 text-xs">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-            <div>
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Детализация бронирования</span>
-                <h3 id="tdModalOrderNum" class="text-sm font-black text-slate-950">Заказ #ORD-...</h3>
-            </div>
-            <button onclick="closeBookingDetailModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
-        </div>
-
-        <div class="space-y-2 text-xs">
-            <div class="flex justify-between py-1 border-b border-slate-100">
-                <span class="text-slate-500">Машина:</span>
-                <span id="tdModalEquip" class="font-bold text-slate-900">—</span>
-            </div>
-            <div class="flex justify-between py-1 border-b border-slate-100">
-                <span class="text-slate-500">Заказчик:</span>
-                <span id="tdModalClient" class="font-bold text-slate-900">—</span>
-            </div>
-            <div class="flex justify-between py-1 border-b border-slate-100">
-                <span class="text-slate-500">Период аренды:</span>
-                <span id="tdModalDates" class="font-mono font-bold text-slate-900">—</span>
-            </div>
-            <div class="py-1 border-b border-slate-100">
-                <span class="text-slate-500 block mb-0.5">Адрес стройплощадки:</span>
-                <span id="tdModalAddress" class="font-medium text-slate-800 text-[11px]">—</span>
-            </div>
-            <div class="flex justify-between py-1 border-b border-slate-100">
-                <span class="text-slate-500">Текущий статус:</span>
-                <span id="tdModalStatus" class="font-bold text-slate-900">—</span>
-            </div>
-        </div>
-
-        <div class="flex justify-end pt-3">
-            <button type="button" onclick="closeBookingDetailModal()" class="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg text-xs">
-                Закрыть
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeMaintModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
             </button>
+        </div>
+
+        <form id="maintForm" class="modal-form" onsubmit="submitMaintenance(event)">
+            <div class="modal-body">
+                <input type="hidden" id="maintEquipId">
+                <input type="hidden" id="maintTargetStatus">
+
+                <div class="field">
+                    <label for="maintNotes">Причина обслуживания / регламент ТО</label>
+                    <textarea id="maintNotes" rows="3" required placeholder="Плановая замена гидравлического масла, фильтров..."></textarea>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" onclick="closeMaintModal()" class="btn btn-outline">Отмена</button>
+                <button type="submit" class="btn is-danger">Подтвердить перевод на ТО</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="bookingDetailModal" class="booking-modal hidden" role="dialog" aria-modal="true" aria-labelledby="tdModalOrderNum">
+    <div class="modal-panel is-mid">
+        <div class="modal-head">
+            <div>
+                <p>Детализация бронирования</p>
+                <h2 id="tdModalOrderNum">Заказ #ORD-...</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeBookingDetailModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="modal-body">
+            <table class="data-table" style="min-width:0;">
+                <tbody>
+                    <tr>
+                        <td>Машина</td>
+                        <td id="tdModalEquip">—</td>
+                    </tr>
+                    <tr>
+                        <td>Заказчик</td>
+                        <td id="tdModalClient">—</td>
+                    </tr>
+                    <tr>
+                        <td>Период аренды</td>
+                        <td id="tdModalDates" class="mono">—</td>
+                    </tr>
+                    <tr>
+                        <td>Адрес стройплощадки</td>
+                        <td id="tdModalAddress">—</td>
+                    </tr>
+                    <tr>
+                        <td>Текущий статус</td>
+                        <td id="tdModalStatus">—</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="modal-foot">
+            <button type="button" onclick="closeBookingDetailModal()" class="btn btn-dark">Закрыть</button>
         </div>
     </div>
 </div>
@@ -413,6 +686,49 @@
 <script>
     let currentStatusFilter = '';
     let cachedOrders = [];
+    let fleetEquipmentCache = [];
+    let fleetCategoriesCache = [];
+    let equipmentSpecsOriginal = {};
+    let renderedSpecKeys = [];
+
+    const EQUIPMENT_SPEC_CATALOG = {
+        operating_weight_kg: { label: 'Эксплуатационная масса', unit: 'т', kind: 'number', step: '0.1', scale: 1000 },
+        bucket_capacity_m3: { label: 'Объём ковша', unit: 'м³', kind: 'number', step: '0.01' },
+        max_digging_depth_m: { label: 'Глубина копания', unit: 'м', kind: 'number', step: '0.01' },
+        engine_power_kw: { label: 'Мощность двигателя', unit: 'кВт', kind: 'number', step: '1' },
+        lifting_capacity_tons: { label: 'Грузоподъёмность', unit: 'т', kind: 'number', step: '0.1' },
+        boom_length_m: { label: 'Длина стрелы', unit: 'м', kind: 'number', step: '0.01' },
+        max_height_m: { label: 'Максимальная высота подъёма', unit: 'м', kind: 'number', step: '0.01' },
+        axle_formula: { label: 'Колёсная формула', unit: '', kind: 'text', placeholder: '8×4' },
+        chassis: { label: 'Шасси', unit: '', kind: 'text', placeholder: 'Volvo FMX' },
+        payload_tons: { label: 'Грузоподъёмность', unit: 'т', kind: 'number', step: '0.1' },
+        dump_height_m: { label: 'Высота выгрузки', unit: 'м', kind: 'number', step: '0.01' },
+        max_working_height_m: { label: 'Рабочая высота', unit: 'м', kind: 'number', step: '0.01' },
+        basket_capacity_kg: { label: 'Грузоподъёмность люльки', unit: 'кг', kind: 'number', step: '1' },
+        lateral_reach_m: { label: 'Боковой вылет', unit: 'м', kind: 'number', step: '0.01' },
+        insulation_volts: { label: 'Электроизоляция', unit: 'В', kind: 'number', step: '1' },
+        truck_capacity_tons: { label: 'Грузоподъёмность борта', unit: 'т', kind: 'number', step: '0.1' },
+        crane_capacity_tons: { label: 'Грузоподъёмность стрелы', unit: 'т', kind: 'number', step: '0.1' },
+        crane_max_reach_m: { label: 'Максимальный вылет стрелы', unit: 'м', kind: 'number', step: '0.01' },
+        cargo_bed_length_m: { label: 'Длина грузовой платформы', unit: 'м', kind: 'number', step: '0.01' }
+    };
+
+    const EQUIPMENT_SPEC_SCHEMAS = {
+        excavators: ['operating_weight_kg', 'bucket_capacity_m3', 'max_digging_depth_m', 'engine_power_kw'],
+        'truck-cranes': ['lifting_capacity_tons', 'boom_length_m', 'max_height_m', 'chassis', 'axle_formula'],
+        'wheel-loaders': ['payload_tons', 'bucket_capacity_m3', 'dump_height_m', 'engine_power_kw', 'operating_weight_kg'],
+        'aerial-platforms': ['max_working_height_m', 'basket_capacity_kg', 'lateral_reach_m', 'insulation_volts'],
+        manipulators: ['truck_capacity_tons', 'crane_capacity_tons', 'crane_max_reach_m', 'cargo_bed_length_m']
+    };
+    const DEFAULT_EQUIPMENT_SPEC_SCHEMA = ['operating_weight_kg', 'engine_power_kw', 'max_height_m'];
+    const SYSTEM_EQUIPMENT_SPEC_KEYS = ['maintenance_notes', 'maintenance_updated_at'];
+
+    function localIsoDate(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
 
     function updateLiveTime() {
         const now = new Date();
@@ -421,37 +737,254 @@
     setInterval(updateLiveTime, 1000);
     updateLiveTime();
 
+    function setDispatcherTab(button, active) {
+        button.className = 'ws-tab' + (active ? ' is-active' : '');
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+
     function switchTab(tabId) {
         document.getElementById('ordersTab').classList.add('hidden');
         document.getElementById('fleetTab').classList.add('hidden');
         document.getElementById('timelineTab').classList.add('hidden');
 
-        document.getElementById('tabBtnOrders').className = 'tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition';
-        document.getElementById('tabBtnFleet').className = 'tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition';
-        document.getElementById('tabBtnTimeline').className = 'tab-btn px-4 py-2 font-semibold text-xs border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition';
+        setDispatcherTab(document.getElementById('tabBtnOrders'), tabId === 'ordersTab');
+        setDispatcherTab(document.getElementById('tabBtnFleet'), tabId === 'fleetTab');
+        setDispatcherTab(document.getElementById('tabBtnTimeline'), tabId === 'timelineTab');
 
         document.getElementById(tabId).classList.remove('hidden');
 
-        if (tabId === 'ordersTab') {
-            document.getElementById('tabBtnOrders').className = 'tab-btn px-4 py-2 font-bold text-xs border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition';
-        } else if (tabId === 'fleetTab') {
-            document.getElementById('tabBtnFleet').className = 'tab-btn px-4 py-2 font-bold text-xs border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition';
+        if (tabId === 'fleetTab') {
             loadFleetTable();
         } else if (tabId === 'timelineTab') {
-            document.getElementById('tabBtnTimeline').className = 'tab-btn px-4 py-2 font-bold text-xs border-b-2 border-slate-900 text-slate-900 flex items-center gap-1.5 transition';
             loadTimeline();
         }
+    }
+
+    const ORDER_STATUS_LABELS = {
+        'PENDING': 'Ожидает рассмотрения',
+        'UNDER_REVIEW': 'Проверка документов',
+        'APPROVED': 'Одобрен',
+        'IN_PROGRESS': 'В работе',
+        'COMPLETED': 'Завершён',
+        'REJECTED': 'Отклонён',
+        'CANCELLED': 'Отменён'
+    };
+
+    const ORDER_STATUS_CLASSES = {
+        'PENDING': 'is-warn',
+        'UNDER_REVIEW': 'is-info',
+        'APPROVED': 'is-ok',
+        'IN_PROGRESS': 'is-info',
+        'COMPLETED': '',
+        'REJECTED': 'is-danger',
+        'CANCELLED': 'is-danger'
+    };
+
+    const DOC_STATUS_LABELS = {
+        'NOT_REQUIRED': 'Не требуется',
+        'PENDING_REVIEW': 'На проверке',
+        'VERIFIED': 'Подтверждено',
+        'REJECTED': 'Отклонено'
+    };
+
+    // Заявки, которые ещё «живые» с точки зрения распределения техники.
+    const CONFLICT_ACTIVE_STATUSES = ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'IN_PROGRESS'];
+    const CONFLICT_NEARBY_MS = 2 * 60 * 60 * 1000; // 2 часа
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    function itemInterval(item) {
+        if (!item || !item.start_date) return null;
+        const startBase = new Date(String(item.start_date) + 'T00:00:00');
+        if (Number.isNaN(startBase.getTime())) return null;
+
+        const isHourly = (item.rental_mode || 'SHIFT') === 'HOURLY';
+        let start = startBase.getTime();
+        let end;
+
+        if (isHourly) {
+            if (!item.start_time) return null;
+            const parts = String(item.start_time).split(':');
+            const hours = Number(parts[0]) || 0;
+            const minutes = Number(parts[1]) || 0;
+            start += (hours * 60 + minutes) * 60 * 1000;
+            const duration = Math.max(1, Number(item.hours_count) || 2);
+            end = start + duration * 60 * 60 * 1000;
+        } else {
+            const endBase = new Date(String(item.end_date || item.start_date) + 'T00:00:00');
+            if (Number.isNaN(endBase.getTime())) return null;
+            end = endBase.getTime() + DAY_MS;
+        }
+
+        return {
+            equipmentId: Number(item.equipment_id),
+            start,
+            end,
+            isHourly
+        };
+    }
+
+    function itemQuantity(item) {
+        return Math.max(1, Number(item && item.quantity) || 1);
+    }
+
+    function formatIntervalLabel(entry) {
+        const dateFmt = (value) => {
+            const date = new Date(value);
+            return date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+        };
+        if (entry.isHourly) {
+            const start = new Date(entry.start);
+            const end = new Date(entry.end);
+            const time = (date) => String(date.getHours()).padStart(2, '0') + ':'
+                + String(date.getMinutes()).padStart(2, '0');
+            return dateFmt(entry.start) + ' ' + time(start) + '–' + time(end);
+        }
+        return formatIntervalLabelRange(entry.start, entry.end);
+    }
+
+    function formatIntervalLabelRange(start, end) {
+        const fmt = (value) => new Date(value).toLocaleDateString('ru-RU', {
+            day: '2-digit',
+            month: '2-digit'
+        });
+        // Смена занимает день целиком: end — это полночь следующего дня.
+        return fmt(start) + '–' + fmt(end - 1);
+    }
+
+    function computeDispatcherConflicts(orders) {
+        const byEquipment = new Map();
+
+        (orders || []).forEach(order => {
+            if (!CONFLICT_ACTIVE_STATUSES.includes(order.status)) return;
+            (order.items || []).forEach(item => {
+                const interval = itemInterval(item);
+                if (!interval) return;
+                const key = interval.equipmentId;
+                if (!byEquipment.has(key)) byEquipment.set(key, []);
+                byEquipment.get(key).push({
+                    orderId: Number(order.id),
+                    orderNumber: order.order_number || String(order.id),
+                    equipmentName: (item.equipment && item.equipment.name) || 'Техника',
+                    unitsCount: Math.max(1, Number(item.equipment && item.equipment.units_count) || 1),
+                    quantity: itemQuantity(item),
+                    start: interval.start,
+                    end: interval.end,
+                    isHourly: interval.isHourly
+                });
+            });
+        });
+
+        const byOrder = new Map();
+        const addAlert = (orderId, alert) => {
+            if (!byOrder.has(orderId)) byOrder.set(orderId, []);
+            const list = byOrder.get(orderId);
+            const duplicate = list.some(existing => existing.key === alert.key);
+            if (!duplicate) list.push(alert);
+        };
+
+        byEquipment.forEach(entries => {
+            for (let i = 0; i < entries.length; i += 1) {
+                for (let j = i + 1; j < entries.length; j += 1) {
+                    const first = entries[i];
+                    const second = entries[j];
+                    if (first.orderId === second.orderId) continue;
+
+                    const overlap = first.start < second.end && second.start < first.end;
+                    const gap = Math.max(first.start - second.end, second.start - first.end);
+                    const nearby = !overlap && gap >= 0 && gap <= CONFLICT_NEARBY_MS;
+                    if (!overlap && !nearby) continue;
+
+                    const name = first.equipmentName || second.equipmentName;
+                    const labelFirst = formatIntervalLabel(first);
+                    const labelSecond = formatIntervalLabel(second);
+                    const capacityShort = (first.quantity + second.quantity) > Math.max(first.unitsCount, second.unitsCount);
+
+                    if (overlap) {
+                        const capacityNote = capacityShort
+                            ? ` Суммарно нужно ${first.quantity + second.quantity} ед., в парке ${Math.max(first.unitsCount, second.unitsCount)}.`
+                            : '';
+                        addAlert(first.orderId, {
+                            key: 'overlap:' + second.orderId + ':' + name,
+                            equipmentName: name,
+                            text: `Пересечение по времени с заявкой #${second.orderNumber} (${labelSecond}).`
+                                + ` В этой заявке: ${first.quantity} ед., там: ${second.quantity} ед.${capacityNote}`,
+                            tone: capacityShort ? 'danger' : 'warn'
+                        });
+                        addAlert(second.orderId, {
+                            key: 'overlap:' + first.orderId + ':' + name,
+                            equipmentName: name,
+                            text: `Пересечение по времени с заявкой #${first.orderNumber} (${labelFirst}).`
+                                + ` В этой заявке: ${second.quantity} ед., там: ${first.quantity} ед.${capacityNote}`,
+                            tone: capacityShort ? 'danger' : 'warn'
+                        });
+                    } else {
+                        addAlert(first.orderId, {
+                            key: 'nearby:' + second.orderId + ':' + name,
+                            equipmentName: name,
+                            text: `Следующая заявка #${second.orderNumber} на эту технику начинается в пределах 2 часов после окончания текущей (${labelSecond}).`,
+                            tone: 'warn'
+                        });
+                        addAlert(second.orderId, {
+                            key: 'nearby:' + first.orderId + ':' + name,
+                            equipmentName: name,
+                            text: `Предыдущая заявка #${first.orderNumber} на эту технику заканчивается в пределах 2 часов до начала текущей (${labelFirst}).`,
+                            tone: 'warn'
+                        });
+                    }
+                }
+            }
+        });
+
+        return byOrder;
+    }
+
+    function formatItemPeriod(item) {
+        if ((item.rental_mode || 'SHIFT') === 'HOURLY') {
+            const base = new Date(String(item.start_date) + 'T00:00:00').getTime();
+            const parts = String(item.start_time || '00:00').split(':');
+            const start = base + ((Number(parts[0]) || 0) * 60 + (Number(parts[1]) || 0)) * 60 * 1000;
+            const hours = Math.max(1, Number(item.hours_count) || 2);
+            const end = start + hours * 60 * 60 * 1000;
+            const time = (value) => String(value.getHours()).padStart(2, '0') + ':'
+                + String(value.getMinutes()).padStart(2, '0');
+            return new Date(start).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
+                + ' ' + time(new Date(start)) + '–' + time(new Date(end)) + ' (' + hours + ' ч)';
+        }
+        const start = new Date(String(item.start_date) + 'T00:00:00').getTime();
+        const end = new Date(String(item.end_date || item.start_date) + 'T00:00:00').getTime() + DAY_MS;
+        return formatIntervalLabelRange(start, end);
+    }
+
+    function orderItemsHtml(order) {
+        const items = order.items || [];
+        if (!items.length) return '';
+        const rows = items.map(item => {
+            const name = escapeHtml((item.equipment && item.equipment.name) || 'Техника');
+            const quantity = itemQuantity(item);
+            return `<div><b>${name}</b> × ${quantity} ед. · ${formatItemPeriod(item)}</div>`;
+        }).join('');
+        return `<div class="queue-meta queue-items"><div><b>Состав заявки</b>${rows}</div></div>`;
+    }
+
+    function updateConflictBadge(conflictsByOrder) {
+        const badge = document.getElementById('tabConflictBadge');
+        if (!badge) return;
+        const count = conflictsByOrder.size;
+        badge.hidden = count === 0;
+        badge.textContent = '⚠ ' + count;
+        badge.title = count
+            ? 'Заявки на одну технику в пересекающееся время или с разрывом в пределах 2 часов: ' + count
+            : 'Конфликтов нет';
     }
 
     async function refreshDashboard() {
         const user = getCurrentUser();
         if (!user || (user.role !== 'ADMIN' && user.role !== 'MANAGER')) {
             showToast('Доступ в диспетчерскую разрешен только персоналу', 'error');
-            setTimeout(() => window.location.href = '/login', 600);
+            setTimeout(() => window.location.href = '/login?next=/admin', 600);
             return;
         }
 
-        // 1. Загрузка KPI метрик
         try {
             const statsRes = await apiFetch('/api/v1/admin/dashboard-stats');
             if (statsRes.ok) {
@@ -475,148 +1008,249 @@
             console.error('Failed to load stats', e);
         }
 
-        // 2. Загрузка заказов
         try {
-            const ordRes = await apiFetch('/api/v1/orders');
-            if (ordRes.ok) {
-                const d = await ordRes.json();
-                cachedOrders = d.items || [];
-                renderDispatcherOrders();
-            }
+            cachedOrders = await fetchAllOrders();
+            renderDispatcherOrders();
         } catch(e) {
             console.error('Failed to load orders', e);
         }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('tab')) {
+            const tab = urlParams.get('tab');
+            if (tab === 'timeline') switchTab('timelineTab');
+            else if (tab === 'fleet') switchTab('fleetTab');
+            else if (tab === 'orders') switchTab('ordersTab');
+        }
+        if (urlParams.has('open_contract')) {
+            const ordId = parseInt(urlParams.get('open_contract'));
+            setTimeout(() => openContractModal(ordId), 400);
+        }
+        if (urlParams.has('open_inspection')) {
+            const parts = urlParams.get('open_inspection').split(',');
+            const ordId = parseInt(parts[0]);
+            const itId = parseInt(parts[1] || '1');
+            const name = decodeURIComponent(parts[2] || 'Гусеничный экскаватор Caterpillar CAT 320 GC');
+            setTimeout(() => openInspectionModal(ordId, itId, 'start', name), 400);
+        }
+        if (urlParams.has('open_booking')) {
+            setTimeout(() => {
+                if (window.timelineBookingsCache && window.timelineBookingsCache.length > 0) {
+                    showBookingDetailById(0);
+                }
+            }, 700);
+        }
+        if (urlParams.has('open_maint')) {
+            const mId = parseInt(urlParams.get('open_maint'));
+            setTimeout(() => openMaintModal(mId, 'Автокран Ивановец КС-45717-1Р', 'MAINTENANCE'), 400);
+        }
     }
 
-    function filterOrders(st) {
+    function filterOrders(st, button) {
         currentStatusFilter = st;
+        const target = button || window.event?.target;
         document.querySelectorAll('.status-btn').forEach(btn => {
-            btn.className = 'status-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200';
+            btn.className = 'status-btn';
+            btn.setAttribute('aria-pressed', 'false');
         });
-        event.target.className = 'status-btn active-st px-2.5 py-1 rounded-md text-xs font-bold bg-slate-900 text-white';
+        if (target) {
+            target.className = 'status-btn is-active';
+            target.setAttribute('aria-pressed', 'true');
+        }
         renderDispatcherOrders();
     }
 
     function renderDispatcherOrders() {
         const container = document.getElementById('dispatcherOrdersList');
+        const conflictsByOrder = computeDispatcherConflicts(cachedOrders);
+        updateConflictBadge(conflictsByOrder);
+
         let filtered = cachedOrders;
         if (currentStatusFilter) {
             filtered = cachedOrders.filter(o => o.status === currentStatusFilter);
         }
 
         if (filtered.length === 0) {
-            container.innerHTML = '<div class="text-center py-8 text-slate-400 text-xs">Нет заявок по выбранному фильтру</div>';
+            container.innerHTML = '<div class="loading-block">Нет заявок по выбранному фильтру</div>';
             return;
         }
 
         container.innerHTML = filtered.map(ord => {
-            // Кнопки управления статусом заказа
+            const conflicts = conflictsByOrder.get(Number(ord.id)) || [];
+            const conflictAlertsHtml = conflicts.length
+                ? `<div class="queue-alert${conflicts.some(c => c.tone === 'danger') ? ' is-danger' : ''}">
+                        <strong>⚠ Возможен конфликт бронирования</strong>
+                        ${conflicts.map(alert => `<span>«${escapeHtml(alert.equipmentName)}»: ${escapeHtml(alert.text)}</span>`).join('')}
+                   </div>`
+                : '';
             let actionsHtml = '';
             if (ord.status === 'UNDER_REVIEW' || ord.status === 'PENDING') {
                 actionsHtml = `
-                    <button onclick="approveOrder(${ord.id})" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs shadow-xs transition">
-                        ✓ Одобрить заявку
-                    </button>
-                    <button onclick="rejectOrder(${ord.id})" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1.5 rounded-lg text-xs border border-rose-200 transition">
-                        ✕ Отклонить
-                    </button>
+                    <button type="button" onclick="approveOrder(${ord.id})" class="btn is-ok is-small">Одобрить заявку</button>
+                    <button type="button" onclick="openRejectModal(${ord.id})" class="btn btn-outline is-small text-danger">Отклонить</button>
                 `;
             } else if (ord.status === 'APPROVED') {
                 actionsHtml = `
-                    <button onclick="updateOrderStatus(${ord.id}, 'IN_PROGRESS')" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs shadow-xs transition">
-                        🚚 Техника на объекте (В работу)
-                    </button>
+                    <button type="button" onclick="updateOrderStatus(${ord.id}, 'IN_PROGRESS')" class="btn is-info is-small">Техника на объекте (В работу)</button>
                 `;
             } else if (ord.status === 'IN_PROGRESS') {
                 actionsHtml = `
-                    <button onclick="updateOrderStatus(${ord.id}, 'COMPLETED')" class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg text-xs shadow-xs transition">
-                        🏁 Завершить аренду
-                    </button>
+                    <button type="button" onclick="updateOrderStatus(${ord.id}, 'COMPLETED')" class="btn btn-dark is-small">Завершить аренду</button>
                 `;
             }
 
-            // Документы машинистов
-            const docsReviewHtml = ord.items.filter(it => it.without_operator).map(it => {
+            const docsReviewHtml = (ord.items || []).filter(it => it.without_operator).map(it => {
+                const equipNameEsc = escapeHtml(it.equipment?.name || 'Техника');
                 if (!it.operator_document_url) {
-                    return `<div class="text-[11px] text-rose-600 font-bold">⚠️ Удостоверение для '${it.equipment?.name}' не прикреплено клиентом</div>`;
+                    return `<div class="doc-missing">Удостоверение для «${equipNameEsc}» не прикреплено клиентом</div>`;
                 }
                 const isVerified = it.operator_document_status === 'VERIFIED';
+                const isRejected = it.operator_document_status === 'REJECTED';
+                const statusBadgeClass = isVerified ? 'is-ok' : isRejected ? 'is-danger' : 'is-warn';
+                const statusLabel = DOC_STATUS_LABELS[it.operator_document_status] || it.operator_document_status;
+                const statusLabelEsc = escapeHtml(statusLabel);
+                const canVerify = ord.status === 'PENDING' || ord.status === 'UNDER_REVIEW';
                 return `
-                    <div class="flex items-center justify-between p-2 bg-amber-50/70 border border-amber-200 rounded-lg text-xs">
-                        <div class="flex items-center gap-2">
-                            <span>📄 Права машиниста (${it.equipment?.name}):</span>
-                            <a href="${it.operator_document_url}" target="_blank" class="text-blue-600 hover:underline font-bold">Смотреть скан</a>
-                            <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${isVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                                ${it.operator_document_status}
-                            </span>
+                    <div class="doc-review">
+                        <div class="doc-review-main">
+                            <span>Права машиниста (${equipNameEsc}):</span>
+                            <button type="button" onclick="openFileWithAuth('/api/v1/orders/${ord.id}/items/${it.id}/document')" class="btn is-link">Смотреть скан</button>
+                            <span class="badge ${statusBadgeClass}">${statusLabelEsc}</span>
                         </div>
-                        <div class="flex items-center gap-1">
-                            <button onclick="verifyDoc(${ord.id}, ${it.id}, 'VERIFIED')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2 py-0.5 rounded text-[10px] font-bold">
-                                ✓ Подтвердить
-                            </button>
-                            <button onclick="verifyDoc(${ord.id}, ${it.id}, 'REJECTED')" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2 py-0.5 rounded text-[10px] font-bold">
-                                ✕ Отклонить
-                            </button>
-                        </div>
+                        ${canVerify ? `
+                        <div class="doc-inline">
+                            <button type="button" onclick="verifyDoc(${ord.id}, ${it.id}, 'VERIFIED')" class="btn is-ok is-small">Подтвердить</button>
+                            <button type="button" onclick="verifyDoc(${ord.id}, ${it.id}, 'REJECTED')" class="btn btn-outline is-small text-danger">Отклонить</button>
+                        </div>` : ''}
                     </div>
                 `;
             }).join('');
 
-            // Счета и оплата в Альфа-Банке
             let paymentActionHtml = '';
             const inv = ord.invoices && ord.invoices.length > 0 ? ord.invoices[0] : null;
             if (inv) {
                 if (inv.status === 'ISSUED') {
                     paymentActionHtml = `
-                        <button onclick="recordPayment(${inv.id}, '${inv.invoice_number}')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold px-2.5 py-1.5 rounded-lg text-xs transition">
-                            💳 Зафиксировать оплату в Альфа-Банке (${inv.amount.toFixed(2)} BYN)
+                        <button type="button" onclick="recordPayment(${inv.id}, '${escapeHtml(inv.invoice_number)}')" class="btn is-ok is-small">
+                            Зафиксировать оплату (${Number(inv.amount).toFixed(2)} BYN)
                         </button>
                     `;
                 } else if (inv.status === 'PAID') {
                     paymentActionHtml = `
-                        <span class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-md text-xs font-bold">
-                            ✓ Счёт оплачен (${inv.payment_date ? new Date(inv.payment_date).toLocaleDateString() : 'Альфа-Банк'})
+                        <span class="badge is-ok">
+                            Счёт оплачен (${inv.payment_date ? new Date(inv.payment_date).toLocaleDateString() : 'Альфа-Банк'})
                         </span>
                     `;
                 }
             }
 
-            return `
-                <div class="border border-slate-200 rounded-xl p-4 hover:border-slate-300 transition bg-white shadow-2xs">
-                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-2.5 border-b border-slate-100 gap-2">
-                        <div class="flex items-center gap-2.5">
-                            <h4 class="text-sm font-black text-slate-950">#${ord.order_number}</h4>
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-white">${ord.status}</span>
-                            <span class="text-xs text-slate-600 font-semibold">${ord.client_legal_name || (ord.user ? ord.user.full_name_or_company : ord.contact_name)}</span>
-                        </div>
-                        <div class="text-right">
-                            <span class="text-sm font-black text-slate-950">${ord.total_cost.toFixed(2)} BYN</span>
-                        </div>
-                    </div>
+            const clientNameRaw = ord.client_legal_name || (ord.user ? ord.user.full_name_or_company : ord.contact_name);
+            const clientNameEsc = escapeHtml(clientNameRaw || 'Клиент');
+            const siteAddressEsc = escapeHtml(ord.site_address || '—');
+            const contactNameEsc = escapeHtml(ord.contact_name || '—');
+            const contactPhoneEsc = escapeHtml(ord.contact_phone || '—');
+            const orderNumEsc = escapeHtml(ord.order_number || String(ord.id));
+            const statusLabel = ORDER_STATUS_LABELS[ord.status] || ord.status;
+            const statusLabelEsc = escapeHtml(statusLabel);
+            const statusBadgeClass = ORDER_STATUS_CLASSES[ord.status] || 'is-dark';
 
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 py-2.5 text-xs text-slate-600">
-                        <div><b class="text-slate-800">Объект:</b> ${ord.site_address}</div>
-                        <div><b class="text-slate-800">Подача:</b> ${new Date(ord.delivery_datetime).toLocaleString('ru-RU')}</div>
-                        <div><b class="text-slate-800">Контакт:</b> ${ord.contact_name} (${ord.contact_phone})</div>
-                    </div>
-
-                    <!-- Документы машинистов на проверку -->
-                    ${docsReviewHtml ? `<div class="my-2 space-y-1">${docsReviewHtml}</div>` : ''}
-
-                    <!-- Панель инструментов диспетчера -->
-                    <div class="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <button onclick="openContractModal(${ord.id})" class="bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold px-2.5 py-1.5 rounded-lg text-xs shadow-2xs transition">
-                                ⚙️ Окно договора и PDF
+            let pdfButtonsHtml = '';
+            const actItems = (ord.items || []).filter(it => it.handover_act_pdf_url);
+            if (ord.contract_pdf_url || ord.invoice_pdf_url || actItems.length > 0 || ord.handover_act_pdf_url) {
+                const actButtonsHtml = actItems.map(it => {
+                    const actNameEsc = escapeHtml((it.equipment && it.equipment.name) || 'Техника');
+                    return `
+                        <button type="button" onclick="downloadFileWithAuth('/api/v1/orders/${ord.id}/download/act_handover?item_id=${it.id}', 'act_${orderNumEsc}_${it.id}.pdf')" class="btn btn-outline is-small">
+                            📋 Акт приёмки — ${actNameEsc}
+                        </button>
+                    `;
+                }).join('');
+                const legacyActHtml = actItems.length === 0 && ord.handover_act_pdf_url ? `
+                        <button type="button" onclick="downloadFileWithAuth('/api/v1/orders/${ord.id}/download/act_handover', 'act_${orderNumEsc}.pdf')" class="btn btn-outline is-small">
+                            📋 Акт приёмки PDF
+                        </button>
+                    ` : '';
+                pdfButtonsHtml = `
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin:6px 0;">
+                        ${ord.contract_pdf_url ? `
+                            <button type="button" onclick="downloadFileWithAuth('/api/v1/orders/${ord.id}/download/contract', 'contract_${orderNumEsc}.pdf')" class="btn btn-outline is-small">
+                                📄 Договор PDF
                             </button>
-                            ${ord.items.map(it => `
-                                <button onclick="openInspectionModal(${ord.id}, ${it.id}, '${it.equipment?.name || 'Техника'}')" class="bg-white hover:bg-slate-50 text-amber-800 border border-amber-300 font-bold px-2.5 py-1.5 rounded-lg text-xs shadow-2xs transition">
-                                    🚚 Приёмка (${it.equipment?.name})
-                                </button>
-                            `).join('')}
+                        ` : ''}
+                        ${ord.invoice_pdf_url ? `
+                            <button type="button" onclick="downloadFileWithAuth('/api/v1/orders/${ord.id}/download/invoice', 'invoice_${orderNumEsc}.pdf')" class="btn btn-outline is-small">
+                                🧾 Счёт PDF
+                            </button>
+                        ` : ''}
+                        ${actButtonsHtml}
+                        ${legacyActHtml}
+                    </div>
+                `;
+            }
+
+            const inspectionHtml = (ord.items || []).map(it => {
+                const chunks = [];
+                if (it.start_hour_meter != null || it.start_fuel_liters != null) {
+                    const hour = it.start_hour_meter != null ? Number(it.start_hour_meter).toFixed(1) + ' м/ч' : '—';
+                    const fuel = it.start_fuel_liters != null ? Number(it.start_fuel_liters).toFixed(1) + ' л' : '—';
+                    chunks.push(`передача: ${hour} / ${fuel}`);
+                }
+                if (it.end_hour_meter != null || it.end_fuel_liters != null) {
+                    const hour = it.end_hour_meter != null ? Number(it.end_hour_meter).toFixed(1) + ' м/ч' : '—';
+                    const fuel = it.end_fuel_liters != null ? Number(it.end_fuel_liters).toFixed(1) + ' л' : '—';
+                    chunks.push(`возврат: ${hour} / ${fuel}`);
+                }
+                if (!chunks.length) return '';
+                const eqNameEsc = escapeHtml(it.equipment?.name || 'Техника');
+                return `<div class="queue-meta"><div><b>Замеры · ${eqNameEsc}</b>${chunks.join(' · ')}</div></div>`;
+            }).join('');
+
+            return `
+                <div class="queue-card${conflicts.length ? ' has-conflict' : ''}">
+                    <div class="queue-head">
+                        <div class="queue-head-main">
+                            <h4 class="order-number">#${orderNumEsc}</h4>
+                            <span class="badge ${statusBadgeClass}">${statusLabelEsc}</span>
+                            <span class="text-muted">${clientNameEsc}</span>
+                        </div>
+                        <div class="order-sum">
+                            <strong>${Number(ord.total_cost || 0).toFixed(2)} BYN</strong>
+                        </div>
+                    </div>
+
+                    ${conflictAlertsHtml}
+
+                    <div class="queue-meta">
+                        <div><b>Объект</b>${siteAddressEsc}</div>
+                        <div><b>Подача</b>${new Date(ord.delivery_datetime).toLocaleString('ru-RU')}</div>
+                        <div><b>Контакт</b>${contactNameEsc} (${contactPhoneEsc})</div>
+                    </div>
+
+                    ${orderItemsHtml(ord)}
+
+                    ${inspectionHtml}
+
+                    ${docsReviewHtml ? `<div style="margin:4px 0 8px;">${docsReviewHtml}</div>` : ''}
+                    ${pdfButtonsHtml}
+
+                    <div class="queue-tools">
+                        <div class="queue-tools-group">
+                            <button type="button" onclick="openContractModal(${ord.id})" class="btn btn-outline is-small">
+                                Окно договора и PDF
+                            </button>
+                            ${(ord.status === 'APPROVED' || ord.status === 'IN_PROGRESS') ? (ord.items || []).map(it => {
+                                const eqNameEsc = escapeHtml(it.equipment?.name || 'Техника');
+                                const inspectMode = ord.status === 'IN_PROGRESS' ? 'end' : 'start';
+                                const inspectLabel = inspectMode === 'end' ? 'Возврат' : 'Приёмка';
+                                return `
+                                    <button type="button" onclick="openInspectionModal(${ord.id}, ${it.id}, '${inspectMode}')" class="btn btn-outline is-small text-warn">
+                                        ${inspectLabel} (${eqNameEsc})
+                                    </button>
+                                `;
+                            }).join('') : ''}
                             ${paymentActionHtml}
                         </div>
-                        <div class="flex items-center gap-1.5">
+                        <div class="queue-tools-group">
                             ${actionsHtml}
                         </div>
                     </div>
@@ -634,12 +1268,60 @@
             });
             if (!res.ok) {
                 const err = await res.json();
-                throw new Error(err.detail || 'Не удалось одобрить заказ');
+                throw new Error(apiErrorMessage(err, 'Не удалось одобрить заказ'));
             }
             showToast('Заказ успешно одобрен! Диспетчер может формировать договор.', 'success');
             refreshDashboard();
         } catch(e) {
             showToast(e.message, 'error');
+        }
+    }
+
+    function openRejectModal(orderId) {
+        const ord = cachedOrders.find(o => Number(o.id) === Number(orderId));
+        document.getElementById('rejectOrderId').value = orderId;
+        document.getElementById('rejectReason').value = '';
+        document.getElementById('rejectOrderNotice').textContent = ord
+            ? `Заказ #${ord.order_number || ord.id} · ${ord.site_address || 'адрес не указан'}`
+            : '—';
+        document.getElementById('rejectModal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('rejectReason').focus(), 50);
+    }
+
+    function closeRejectModal() {
+        document.getElementById('rejectModal').classList.add('hidden');
+    }
+
+    async function submitReject(e) {
+        e.preventDefault();
+        const orderId = document.getElementById('rejectOrderId').value;
+        const reason = document.getElementById('rejectReason').value.trim();
+        if (!reason) {
+            showToast('Укажите причину отказа', 'warning');
+            return;
+        }
+
+        const btn = document.getElementById('rejectSubmitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Отклоняем...';
+        try {
+            const res = await apiFetch(`/api/v1/orders/${orderId}/status`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'REJECTED', manager_notes: reason })
+            });
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(apiErrorMessage(err, 'Не удалось отклонить заказ'));
+            }
+            showToast('Заявка отклонена, причина сохранена', 'success');
+            closeRejectModal();
+            refreshDashboard();
+        } catch(error) {
+            showToast(error.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Отклонить заявку';
         }
     }
 
@@ -652,7 +1334,7 @@
             });
             if (!res.ok) {
                 const err = await res.json();
-                throw new Error(err.detail);
+                throw new Error(apiErrorMessage(err, 'Не удалось изменить статус заказа'));
             }
             showToast(`Статус заказа изменен на ${nextStatus}`, 'success');
             refreshDashboard();
@@ -703,7 +1385,7 @@
 
             document.getElementById('cmOrderId').value = ord.id;
             document.getElementById('cmContractNumber').value = ord.contract_number || `АР-2026/10-${ord.id.toString().padStart(4, '0')}`;
-            document.getElementById('cmContractDate').value = ord.contract_date || new Date().toISOString().split('T')[0];
+            document.getElementById('cmContractDate').value = ord.contract_date || localIsoDate(new Date());
             document.getElementById('cmLegalName').value = ord.client_legal_name || (ord.user ? ord.user.full_name_or_company : '');
             document.getElementById('cmUnp').value = ord.client_unp || (ord.user ? ord.user.unp || '' : '');
             document.getElementById('cmLegalAddress').value = ord.client_legal_address || 'г. Минск, Республика Беларусь';
@@ -768,14 +1450,39 @@
             showToast(e.message, 'error');
         } finally {
             btn.disabled = false;
-            btn.textContent = '⚡ Выпустить PDF';
+            btn.textContent = 'Выпустить PDF (Договор, Акты, Счёт)';
         }
     }
 
-    function openInspectionModal(orderId, itemId, equipName) {
+    function openInspectionModal(orderId, itemId, mode, equipName) {
+        const ord = cachedOrders.find(o => Number(o.id) === Number(orderId));
+        const item = ord && (ord.items || []).find(it => Number(it.id) === Number(itemId));
+        const name = equipName || (item && item.equipment && item.equipment.name) || 'Техника';
+        const isEnd = mode === 'end';
+
         document.getElementById('inspOrderId').value = orderId;
         document.getElementById('inspItemId').value = itemId;
-        document.getElementById('inspModalTitle').textContent = `Приёмка: ${equipName}`;
+        document.getElementById('inspMode').value = isEnd ? 'end' : 'start';
+        document.getElementById('inspModalTitle').textContent = `${isEnd ? 'Возврат' : 'Приёмка'}: ${name}`;
+        document.getElementById('inspNotice').textContent = isEnd
+            ? 'Замеры при возврате сохраняются в заказе и видны диспетчеру. Акт приёма-передачи не перегенерируется.'
+            : 'Замеры при передаче попадут в Акт приёма-передачи. Стоимость договора остаётся строго фиксированной.';
+
+        document.getElementById('inspStartFields').hidden = isEnd;
+        document.getElementById('inspEndFields').hidden = !isEnd;
+        document.getElementById('inspStartHourMeter').required = !isEnd;
+        document.getElementById('inspStartFuelLiters').required = !isEnd;
+        document.getElementById('inspEndHourMeter').required = isEnd;
+        document.getElementById('inspEndFuelLiters').required = isEnd;
+
+        // Предзаполняем сохранённые значения, чтобы повторный осмотр их не стирал.
+        const saved = item || {};
+        document.getElementById('inspStartHourMeter').value = saved.start_hour_meter != null ? saved.start_hour_meter : '';
+        document.getElementById('inspStartFuelLiters').value = saved.start_fuel_liters != null ? saved.start_fuel_liters : '';
+        document.getElementById('inspEndHourMeter').value = saved.end_hour_meter != null ? saved.end_hour_meter : '';
+        document.getElementById('inspEndFuelLiters').value = saved.end_fuel_liters != null ? saved.end_fuel_liters : '';
+        document.getElementById('inspDefects').value = saved.defects_notes || '';
+
         document.getElementById('inspectionModal').classList.remove('hidden');
     }
 
@@ -787,12 +1494,31 @@
         e.preventDefault();
         const orderId = document.getElementById('inspOrderId').value;
         const itemId = document.getElementById('inspItemId').value;
+        const isEnd = document.getElementById('inspMode').value === 'end';
 
         const payload = {
-            start_hour_meter: parseFloat(document.getElementById('inspHourMeter').value),
-            start_fuel_liters: parseFloat(document.getElementById('inspFuelLiters').value),
             defects_notes: document.getElementById('inspDefects').value
         };
+
+        if (isEnd) {
+            const endHour = parseFloat(document.getElementById('inspEndHourMeter').value);
+            const endFuel = parseFloat(document.getElementById('inspEndFuelLiters').value);
+            if (!Number.isFinite(endHour) || !Number.isFinite(endFuel)) {
+                showToast('Укажите моточасы и остаток топлива при возврате', 'warning');
+                return;
+            }
+            payload.end_hour_meter = endHour;
+            payload.end_fuel_liters = endFuel;
+        } else {
+            const startHour = parseFloat(document.getElementById('inspStartHourMeter').value);
+            const startFuel = parseFloat(document.getElementById('inspStartFuelLiters').value);
+            if (!Number.isFinite(startHour) || !Number.isFinite(startFuel)) {
+                showToast('Укажите моточасы и остаток топлива при передаче', 'warning');
+                return;
+            }
+            payload.start_hour_meter = startHour;
+            payload.start_fuel_liters = startFuel;
+        }
 
         try {
             const res = await apiFetch(`/api/v1/orders/${orderId}/items/${itemId}/inspection`, {
@@ -800,16 +1526,21 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-            if (!res.ok) throw new Error('Ошибка сохранения замеров');
-            showToast('Показания зафиксированы в Акте приёма-передачи!', 'success');
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(apiErrorMessage(err, 'Ошибка сохранения замеров'));
+            }
+            showToast(
+                isEnd ? 'Показания возврата сохранены' : 'Показания передачи сохранены в Акте',
+                'success'
+            );
             closeInspectionModal();
             refreshDashboard();
-        } catch(e) {
-            showToast(e.message, 'error');
+        } catch(error) {
+            showToast(error.message, 'error');
         }
     }
 
-    // 2. Шахматка занятости техники (Timeline - Вариант А: Интерактивный Timeline по дням)
     window.timelineBookingsCache = [];
 
     async function loadTimeline() {
@@ -820,27 +1551,25 @@
             if (!res.ok) throw new Error('Ошибка получения шахматки');
             const items = await res.json();
 
-            // Генерируем даты на 10 дней вперёд начиная с сегодняшнего дня
             const days = [];
             const today = new Date();
             for (let i = 0; i < 10; i++) {
                 const d = new Date(today);
                 d.setDate(d.getDate() + i);
-                const iso = d.toISOString().split('T')[0];
+                const iso = localIsoDate(d);
                 const dayLabel = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
                 const weekday = d.toLocaleDateString('ru-RU', { weekday: 'short' });
                 days.push({ iso, dayLabel, weekday });
             }
 
-            // Заголовок календарной шкалы дней
             const headerDaysHtml = `
-                <div class="hidden sm:flex items-center gap-1.5 pb-2 mb-2 border-b border-slate-200 text-[11px] font-bold text-slate-500">
-                    <div class="w-48 shrink-0">Техника парка</div>
-                    <div class="flex-1 flex gap-1">
+                <div class="timeline-head">
+                    <div class="timeline-head-label">Техника парка</div>
+                    <div class="timeline-days">
                         ${days.map(d => `
-                            <div class="flex-1 text-center py-1 bg-slate-50 border border-slate-200 rounded">
-                                <span class="block text-[9px] uppercase text-slate-400 font-semibold">${d.weekday}</span>
-                                <span class="font-bold text-slate-800 text-[10px]">${d.dayLabel}</span>
+                            <div class="timeline-day">
+                                <span>${d.weekday}</span>
+                                <strong>${d.dayLabel}</strong>
                             </div>
                         `).join('')}
                     </div>
@@ -850,96 +1579,87 @@
             container.innerHTML = headerDaysHtml + items.map(eq => {
                 const isMaint = eq.current_status === 'MAINTENANCE';
 
-                // Сетка дней для данной единицы техники
                 const dayCellsHtml = days.map(d => {
                     if (isMaint) {
-                        return `<div class="flex-1 py-1.5 text-center bg-rose-100 text-rose-800 border border-rose-300 rounded text-[10px] font-bold select-none" title="Техническое обслуживание">ТО</div>`;
+                        return `<div class="timeline-cell is-maint" data-day="${d.dayLabel}" title="Техническое обслуживание">ТО</div>`;
                     }
-                    // Проверяем, попадает ли день в диапазон бронирования
                     const matchedBooking = (eq.bookings || []).find(b => b.start_date <= d.iso && d.iso <= b.end_date);
                     if (matchedBooking) {
                         const cacheIdx = window.timelineBookingsCache.length;
                         window.timelineBookingsCache.push({ booking: matchedBooking, equipName: eq.equipment_name });
                         return `
                             <div onclick="showBookingDetailById(${cacheIdx})"
-                                 class="flex-1 py-1.5 text-center bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold cursor-pointer transition shadow-2xs truncate px-0.5"
-                                 title="Заказ #${matchedBooking.order_number}: ${matchedBooking.client_name} (${matchedBooking.order_status})">
+                                 class="timeline-cell is-busy"
+                                 data-day="${d.dayLabel}"
+                                 title="Заказ #${escapeHtml(matchedBooking.order_number)}: ${escapeHtml(matchedBooking.client_name)} (${escapeHtml(matchedBooking.order_status)})">
                                 #${matchedBooking.order_number.slice(-4)}
                             </div>
                         `;
                     }
-                    return `<div class="flex-1 py-1.5 text-center bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold select-none" title="Свободна для выезда">✓</div>`;
+                    return `<div class="timeline-cell is-free" data-day="${d.dayLabel}" title="Свободна для выезда">Свободна</div>`;
                 }).join('');
 
-                // Список активных заказов списком под полосой дней
                 let bookingsListHtml = '';
                 if (isMaint) {
                     bookingsListHtml = `
-                        <div class="p-2 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-between text-xs mt-2">
-                            <span class="text-rose-800 font-semibold flex items-center gap-1.5">
-                                <span>🛠️</span> Машина на техническом обслуживании / ремонте (бронирование закрыто)
-                            </span>
-                            <span class="bg-rose-600 text-white font-bold text-[9px] px-2 py-0.5 rounded">MAINTENANCE</span>
+                        <div class="timeline-note">
+                            <span>Машина на техническом обслуживании / ремонте (бронирование закрыто)</span>
+                            <span class="badge is-danger">На ТО / Ремонте</span>
                         </div>
                     `;
                 } else if (eq.bookings && eq.bookings.length > 0) {
                     bookingsListHtml = eq.bookings.map(b => {
                         const cacheIdx = window.timelineBookingsCache.length;
                         window.timelineBookingsCache.push({ booking: b, equipName: eq.equipment_name });
+                        const bStatusLabel = ORDER_STATUS_LABELS[b.order_status] || b.order_status;
+                        const bBadgeClass = ORDER_STATUS_CLASSES[b.order_status] || 'is-info';
                         return `
-                            <div onclick="showBookingDetailById(${cacheIdx})"
-                                 class="p-2.5 bg-blue-50/70 hover:bg-blue-100 border border-blue-200 rounded-lg flex flex-col sm:flex-row justify-between sm:items-center text-xs cursor-pointer transition shadow-2xs gap-1 mt-1.5">
-                                <div class="flex items-center gap-2">
-                                    <span class="w-2 h-2 rounded-full bg-blue-600"></span>
-                                    <span class="font-bold text-blue-950 font-mono text-[11px]">${b.start_date} — ${b.end_date}</span>
-                                    <span class="text-slate-500 font-medium text-[11px]">(${b.shifts_count} см)</span>
-                                    <span class="font-semibold text-slate-900">#${b.order_number}</span>
-                                    <span class="text-slate-600">(${b.client_name})</span>
+                            <div onclick="showBookingDetailById(${cacheIdx})" class="booking-line">
+                                <div class="booking-line-main">
+                                    <span class="legend-dot is-busy"></span>
+                                    <span class="mono">${escapeHtml(b.start_date)} — ${escapeHtml(b.end_date)}</span>
+                                    <span class="text-muted">(${b.shifts_count} см)</span>
+                                    <span>#${escapeHtml(b.order_number)}</span>
+                                    <span class="text-muted">(${escapeHtml(b.client_name)})</span>
                                 </div>
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[11px] text-slate-600 truncate max-w-xs">📍 ${b.site_address}</span>
-                                    <span class="bg-blue-600 text-white font-bold text-[9px] px-1.5 py-0.2 rounded">
-                                        ${b.order_status}
-                                    </span>
+                                <div class="booking-line-note">
+                                    <span>${escapeHtml(b.site_address)}</span>
+                                    <span class="badge ${bBadgeClass}">${escapeHtml(bStatusLabel)}</span>
                                 </div>
                             </div>
                         `;
                     }).join('');
                 } else {
                     bookingsListHtml = `
-                        <div class="p-1.5 bg-emerald-50/50 border border-emerald-100 rounded-lg text-emerald-800 text-[11px] font-medium flex items-center justify-between mt-2">
-                            <span>✓ Машина свободна и готова к подаче на строительные объекты Минска</span>
-                            <span class="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.2 rounded">AVAILABLE</span>
+                        <div class="timeline-note">
+                            <span>Машина свободна и готова к подаче на строительные объекты Минска</span>
+                            <span class="badge is-ok">AVAILABLE</span>
                         </div>
                     `;
                 }
 
                 return `
-                    <div class="p-3 rounded-xl border ${isMaint ? 'border-rose-200 bg-rose-50/15' : 'border-slate-200 bg-white'} shadow-2xs mb-3">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                            <div class="flex items-center gap-2">
-                                <span class="font-black text-xs text-slate-950">${eq.equipment_name}</span>
-                                <span class="text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded font-medium">${eq.category_name}</span>
+                    <div class="timeline-card ${isMaint ? 'is-maint' : ''}">
+                        <div class="timeline-card-head">
+                            <div class="timeline-card-title">
+                                <strong>${escapeHtml(eq.equipment_name)}</strong>
+                                <span class="badge">${escapeHtml(eq.category_name)}</span>
                             </div>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded ${isMaint ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'}">
-                                ${eq.current_status}
-                            </span>
+                            <span class="badge ${isMaint ? 'is-danger' : 'is-ok'}">${escapeHtml(eq.current_status)}</span>
                         </div>
-                        
-                        <!-- Календарная шкала по дням -->
-                        <div class="flex gap-1 py-1">
+
+                        <div class="timeline-days-row">
                             ${dayCellsHtml}
                         </div>
 
-                        <!-- Детали заказов -->
-                        <div>
+                        <div class="timeline-bookings">
                             ${bookingsListHtml}
                         </div>
                     </div>
                 `;
             }).join('');
         } catch(e) {
-            container.innerHTML = `<div class="text-rose-600 text-xs text-center py-6">${e.message}</div>`;
+            container.innerHTML = `<div class="loading-block text-danger">${escapeHtml(e.message)}</div>`;
         }
     }
 
@@ -952,7 +1672,7 @@
         document.getElementById('tdModalClient').textContent = b.client_name;
         document.getElementById('tdModalDates').textContent = `${b.start_date} — ${b.end_date} (${b.shifts_count} см)`;
         document.getElementById('tdModalAddress').textContent = b.site_address;
-        document.getElementById('tdModalStatus').textContent = b.order_status;
+        document.getElementById('tdModalStatus').textContent = ORDER_STATUS_LABELS[b.order_status] || b.order_status;
         document.getElementById('bookingDetailModal').classList.remove('hidden');
     }
 
@@ -960,52 +1680,596 @@
         document.getElementById('bookingDetailModal').classList.add('hidden');
     }
 
-    // 3. Таблица парка техники и управление ТО (Вариант Б)
-    async function loadFleetTable() {
-        try {
-            const res = await apiFetch('/api/v1/equipment?page_size=50');
-            if (!res.ok) throw new Error('Ошибка загрузки техники');
+    const EQUIPMENT_STATUS_LABELS = {
+        AVAILABLE: 'В строю',
+        MAINTENANCE: 'На ТО / ремонте',
+        ARCHIVED: 'Архив',
+        RENTED: 'В аренде'
+    };
+
+    const EQUIPMENT_STATUS_CLASSES = {
+        AVAILABLE: 'is-ok',
+        MAINTENANCE: 'is-danger',
+        ARCHIVED: 'is-dark',
+        RENTED: 'is-warn'
+    };
+
+    async function parseApiError(response, fallback) {
+        let body = null;
+        try { body = await response.json(); } catch (error) { body = null; }
+        if (body && Array.isArray(body.detail) && body.detail.length) {
+            return body.detail[0].msg || fallback;
+        }
+        return apiErrorMessage(body, fallback);
+    }
+
+    async function fetchEquipmentPage(url) {
+        const items = [];
+        let page = 1;
+        let pages = 1;
+        while (page <= pages && page <= 20) {
+            const res = await apiFetch(`${url}&page=${page}`);
+            if (!res.ok) throw new Error(await parseApiError(res, 'Ошибка загрузки техники'));
             const data = await res.json();
-            const tbody = document.getElementById('fleetTableBody');
+            items.push(...(data.items || []));
+            pages = Number(data.pages) || 1;
+            page += 1;
+        }
+        return items;
+    }
 
-            tbody.innerHTML = data.items.map(eq => {
-                let statusBadge = '';
-                let actionBtn = '';
+    async function loadFleetCategories(force) {
+        if (!force && fleetCategoriesCache.length) return fleetCategoriesCache;
+        const res = await apiFetch('/api/v1/categories');
+        if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось загрузить категории'));
+        fleetCategoriesCache = await res.json();
+        return fleetCategoriesCache;
+    }
 
-                if (eq.status === 'AVAILABLE') {
-                    statusBadge = '<span class="bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold px-2 py-0.5 rounded text-[10px]">В строю</span>';
-                    actionBtn = `
-                        <button onclick="openMaintModal(${eq.id}, '${eq.name}', 'MAINTENANCE')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2 py-1 rounded text-[11px] transition">
-                            🛠️ На ТО / Ремонт
-                        </button>
-                    `;
-                } else if (eq.status === 'MAINTENANCE') {
-                    statusBadge = '<span class="bg-rose-100 text-rose-800 border border-rose-300 font-bold px-2 py-0.5 rounded text-[10px]">На ТО / Ремонте</span>';
-                    actionBtn = `
-                        <button onclick="setMaintenanceStatus(${eq.id}, 'AVAILABLE')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1 rounded text-[11px] shadow-xs transition">
-                            ✓ Вернуть в строй
-                        </button>
-                    `;
-                } else {
-                    statusBadge = `<span class="bg-slate-100 text-slate-800 font-bold px-2 py-0.5 rounded text-[10px]">${eq.status}</span>`;
-                }
+    async function loadFleetTable() {
+        const tbody = document.getElementById('fleetTableBody');
+        const showArchived = document.getElementById('fleetShowArchived')?.checked;
+        try {
+            const activeItems = await fetchEquipmentPage('/api/v1/equipment?page_size=100');
+            let items = activeItems;
+            if (showArchived) {
+                const archivedItems = await fetchEquipmentPage('/api/v1/equipment?status=ARCHIVED&page_size=100');
+                const seen = new Set(items.map(item => item.id));
+                archivedItems.forEach(item => {
+                    if (!seen.has(item.id)) items.push(item);
+                });
+            }
 
+            fleetEquipmentCache = items;
+            if (!items.length) {
+                tbody.innerHTML = '<tr><td colspan="8" class="muted">В парке пока нет техники. Добавьте первую машину.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = items.map(eq => {
+                const statusLabel = EQUIPMENT_STATUS_LABELS[eq.status] || eq.status;
+                const statusBadge = `<span class="badge ${EQUIPMENT_STATUS_CLASSES[eq.status] || ''}">${escapeHtml(statusLabel)}</span>`;
                 const maintNotes = eq.specifications && eq.specifications.maintenance_notes ? eq.specifications.maintenance_notes : '—';
 
+                const actions = [
+                    `<button type="button" onclick="openEquipmentModal(${eq.id})" class="btn btn-outline is-small">Редактировать</button>`
+                ];
+
+                if (eq.status === 'AVAILABLE') {
+                    actions.push(`<button type="button" onclick="openMaintModalById(${eq.id})" class="btn btn-outline is-small text-warn">На ТО</button>`);
+                    actions.push(`<button type="button" onclick="archiveEquipment(${eq.id})" class="btn btn-outline is-small text-danger">В архив</button>`);
+                } else if (eq.status === 'MAINTENANCE') {
+                    actions.push(`<button type="button" onclick="setEquipmentStatus(${eq.id}, 'AVAILABLE')" class="btn is-ok is-small">Вернуть в строй</button>`);
+                    actions.push(`<button type="button" onclick="archiveEquipment(${eq.id})" class="btn btn-outline is-small text-danger">В архив</button>`);
+                } else if (eq.status === 'ARCHIVED') {
+                    actions.push(`<button type="button" onclick="setEquipmentStatus(${eq.id}, 'AVAILABLE')" class="btn is-ok is-small">Восстановить</button>`);
+                }
+
                 return `
-                    <tr class="border-b border-slate-100 hover:bg-slate-50/60">
-                        <td class="py-2.5 font-bold text-slate-900">${eq.name}</td>
-                        <td class="py-2.5 text-slate-600">${eq.category ? eq.category.name : '—'}</td>
-                        <td class="py-2.5 text-slate-600">${eq.delivery_type === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом'}</td>
-                        <td class="py-2.5 font-bold text-slate-900">${eq.price_per_shift.toFixed(2)} BYN</td>
-                        <td class="py-2.5">${statusBadge}</td>
-                        <td class="py-2.5 text-slate-500 italic max-w-xs truncate">${maintNotes}</td>
-                        <td class="py-2.5 text-right">${actionBtn}</td>
+                    <tr>
+                        <td>
+                            <strong>${escapeHtml(eq.name || 'Техника')}</strong>
+                            ${eq.main_image_url ? '<span class="badge is-dark" style="margin-left:6px;">фото</span>' : ''}
+                        </td>
+                        <td>${escapeHtml(eq.category ? eq.category.name : '—')}</td>
+                        <td class="num">${Number(eq.units_count || 1)}</td>
+                        <td>${eq.delivery_type === 'LOWBOY_TRAILER' ? 'Трал' : 'Своим ходом'}</td>
+                        <td class="num">${Number(eq.price_per_shift || 0).toFixed(2)} BYN</td>
+                        <td>${statusBadge}</td>
+                        <td class="muted">${escapeHtml(maintNotes)}</td>
+                        <td class="num" style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${actions.join('')}</td>
                     </tr>
                 `;
             }).join('');
         } catch(e) {
             console.error(e);
+            tbody.innerHTML = `<tr><td colspan="8" class="text-danger">${escapeHtml(e.message)}</td></tr>`;
+        }
+    }
+
+    function openMaintModalById(eqId) {
+        const eq = fleetEquipmentCache.find(item => Number(item.id) === Number(eqId));
+        openMaintModal(eqId, eq ? eq.name : 'Техника', 'MAINTENANCE');
+    }
+
+    async function setEquipmentStatus(eqId, targetStatus) {
+        try {
+            const res = await apiFetch(`/api/v1/equipment/${eqId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: targetStatus })
+            });
+            if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось обновить статус'));
+            showToast(targetStatus === 'AVAILABLE' ? 'Техника возвращена в парк' : 'Статус обновлён', 'success');
+            loadFleetTable();
+            refreshDashboard();
+        } catch(e) {
+            showToast(e.message, 'error');
+        }
+    }
+
+    async function archiveEquipment(eqId) {
+        const eq = fleetEquipmentCache.find(item => Number(item.id) === Number(eqId));
+        const name = eq ? eq.name : 'эту технику';
+        if (!window.confirm(`Отправить «${name}» в архив? Машина исчезнет из каталога, история заказов сохранится.`)) {
+            return;
+        }
+        try {
+            const res = await apiFetch(`/api/v1/equipment/${eqId}`, { method: 'DELETE' });
+            if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось архивировать технику'));
+            showToast('Техника отправлена в архив', 'success');
+            loadFleetTable();
+            refreshDashboard();
+        } catch(e) {
+            showToast(e.message, 'error');
+        }
+    }
+
+    function populateEquipmentCategories(selectedId) {
+        const select = document.getElementById('equipCategory');
+        select.innerHTML = '<option value="">Выберите категорию</option>' + fleetCategoriesCache.map(cat =>
+            `<option value="${cat.id}">${escapeHtml(cat.name)}</option>`
+        ).join('');
+        select.value = selectedId ? String(selectedId) : '';
+    }
+
+    function selectedCategorySlug() {
+        const categoryId = Number(document.getElementById('equipCategory').value);
+        const category = fleetCategoriesCache.find(item => Number(item.id) === categoryId);
+        return category ? category.slug : '';
+    }
+
+    function currentSpecKeys() {
+        const slug = selectedCategorySlug();
+        return EQUIPMENT_SPEC_SCHEMAS[slug] || DEFAULT_EQUIPMENT_SPEC_SCHEMA;
+    }
+
+    function specFieldValue(key, meta, values) {
+        const raw = values[key];
+        if (raw === undefined || raw === null || raw === '') return '';
+        if (meta.kind === 'number' && meta.scale) {
+            const number = Number(raw);
+            return Number.isFinite(number) ? String(number / meta.scale) : String(raw);
+        }
+        return String(raw);
+    }
+
+    function addExtraSpecRow(key, value) {
+        const rows = document.getElementById('equipExtraSpecRows');
+        const schema = currentSpecKeys();
+        const available = Object.keys(EQUIPMENT_SPEC_CATALOG).filter(item => !schema.includes(item));
+        const row = document.createElement('div');
+        row.className = 'equip-extra-row';
+        row.style.cssText = 'display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px; align-items:center;';
+        row.innerHTML = `
+            <select class="equip-extra-key">
+                <option value="">Выберите характеристику</option>
+                ${available.map(item => {
+                    const meta = EQUIPMENT_SPEC_CATALOG[item];
+                    const label = meta.unit ? `${meta.label}, ${meta.unit}` : meta.label;
+                    return `<option value="${item}"${item === key ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+                }).join('')}
+            </select>
+            <input type="text" class="equip-extra-value" maxlength="100" placeholder="Значение" value="${escapeHtml(value == null ? '' : String(value))}">
+            <button type="button" class="btn btn-outline is-small text-danger" title="Удалить характеристику">×</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => row.remove());
+        rows.appendChild(row);
+    }
+
+    function renderEquipmentSpecFields(values) {
+        const container = document.getElementById('equipSpecFields');
+        const rows = document.getElementById('equipExtraSpecRows');
+        const hint = document.getElementById('equipSpecsHint');
+        const hasCategory = Boolean(Number(document.getElementById('equipCategory').value));
+
+        container.innerHTML = '';
+        rows.innerHTML = '';
+        renderedSpecKeys = [];
+
+        if (!hasCategory) {
+            hint.textContent = 'Выберите категорию — набор характеристик подстроится автоматически.';
+            return;
+        }
+
+        const keys = currentSpecKeys();
+        const slug = selectedCategorySlug();
+        renderedSpecKeys = keys.slice();
+        hint.textContent = EQUIPMENT_SPEC_SCHEMAS[slug]
+            ? 'Поля подобраны под выбранную категорию. Пустые поля не сохраняются.'
+            : 'Для этой категории используется общий набор полей. Пустые поля не сохраняются.';
+
+        container.innerHTML = keys.map(key => {
+            const meta = EQUIPMENT_SPEC_CATALOG[key];
+            if (!meta) return '';
+            const value = specFieldValue(key, meta, values);
+            const label = meta.unit ? `${meta.label}, ${meta.unit}` : meta.label;
+            const input = meta.kind === 'text'
+                ? `<input type="text" id="equipSpec_${key}" data-spec-key="${key}" data-spec-kind="text" maxlength="100" value="${escapeHtml(value)}" placeholder="${escapeHtml(meta.placeholder || '')}">`
+                : `<input type="number" id="equipSpec_${key}" data-spec-key="${key}" data-spec-kind="number" data-spec-scale="${meta.scale || 1}" min="0" step="${meta.step || '0.01'}" value="${escapeHtml(value)}" placeholder="—">`;
+            return `
+                <div class="field">
+                    <label for="equipSpec_${key}">${escapeHtml(label)}</label>
+                    ${input}
+                </div>
+            `;
+        }).join('');
+
+        Object.keys(values).forEach(key => {
+            if (renderedSpecKeys.includes(key) || SYSTEM_EQUIPMENT_SPEC_KEYS.includes(key)) return;
+            if (!EQUIPMENT_SPEC_CATALOG[key]) return;
+            addExtraSpecRow(key, values[key]);
+        });
+    }
+
+    function collectSpecifications() {
+        const result = Object.assign({}, equipmentSpecsOriginal);
+
+        document.querySelectorAll('#equipSpecFields [data-spec-key]').forEach(input => {
+            const key = input.dataset.specKey;
+            const raw = input.value.trim();
+            if (!raw) {
+                delete result[key];
+                return;
+            }
+            if (input.dataset.specKind === 'number') {
+                const number = Number(raw.replace(',', '.'));
+                if (Number.isFinite(number)) {
+                    result[key] = number * Number(input.dataset.specScale || 1);
+                }
+            } else {
+                result[key] = raw;
+            }
+        });
+
+        Object.keys(result).forEach(key => {
+            if (!renderedSpecKeys.includes(key) && !SYSTEM_EQUIPMENT_SPEC_KEYS.includes(key)) {
+                delete result[key];
+            }
+        });
+
+        document.querySelectorAll('#equipExtraSpecRows .equip-extra-row').forEach(row => {
+            const key = row.querySelector('.equip-extra-key').value;
+            const raw = row.querySelector('.equip-extra-value').value.trim();
+            if (!key || !raw) return;
+            const meta = EQUIPMENT_SPEC_CATALOG[key];
+            if (meta && meta.kind === 'number') {
+                const number = Number(raw.replace(',', '.'));
+                result[key] = Number.isFinite(number) ? number : raw;
+            } else {
+                result[key] = raw;
+            }
+        });
+
+        return result;
+    }
+
+    function onEquipmentCategoryChange() {
+        if (document.querySelector('#equipSpecFields [data-spec-key]')) {
+            const collected = collectSpecifications();
+            const nextKeys = currentSpecKeys();
+            Object.keys(collected).forEach(key => {
+                if (!nextKeys.includes(key) && !SYSTEM_EQUIPMENT_SPEC_KEYS.includes(key)) {
+                    delete collected[key];
+                }
+            });
+            equipmentSpecsOriginal = collected;
+        }
+        renderEquipmentSpecFields(equipmentSpecsOriginal);
+    }
+
+    async function openEquipmentModal(eqId) {
+        const eq = eqId ? fleetEquipmentCache.find(item => Number(item.id) === Number(eqId)) : null;
+        const form = document.getElementById('equipmentForm');
+        const errorBox = document.getElementById('equipFormError');
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+
+        try {
+            await loadFleetCategories(!fleetCategoriesCache.length);
+        } catch (error) {
+            showToast(error.message, 'error');
+            return;
+        }
+        form.reset();
+        populateEquipmentCategories(eq ? eq.category_id : '');
+        equipmentSpecsOriginal = eq && eq.specifications ? Object.assign({}, eq.specifications) : {};
+
+        const photoPreview = document.getElementById('equipPhotoPreview');
+        photoPreview.hidden = true;
+        photoPreview.removeAttribute('src');
+        document.getElementById('equipPhotoNote').hidden = true;
+
+        document.getElementById('equipFormId').value = eq ? eq.id : '';
+        document.getElementById('equipmentModalTitle').textContent = eq ? `Редактирование: ${eq.name}` : 'Добавление техники';
+        document.getElementById('equipSubmitBtn').textContent = eq ? 'Сохранить изменения' : 'Добавить технику';
+        document.getElementById('equipStatus').value = eq ? eq.status : 'AVAILABLE';
+        document.getElementById('equipUnitsCount').value = eq && eq.units_count ? eq.units_count : 1;
+        document.getElementById('equipHasOperator').checked = eq ? Boolean(eq.has_operator) : true;
+        document.getElementById('equipAllowWithoutOperator').checked = Boolean(eq && eq.allow_without_operator);
+
+        if (eq) {
+            document.getElementById('equipName').value = eq.name || '';
+            document.getElementById('equipDescription').value = eq.description || '';
+            document.getElementById('equipPriceShift').value = eq.price_per_shift != null ? eq.price_per_shift : '';
+            document.getElementById('equipPriceHour').value = eq.price_per_hour != null ? eq.price_per_hour : '';
+            document.getElementById('equipOvertimeRate').value = eq.overtime_hour_rate != null ? eq.overtime_hour_rate : '';
+            document.getElementById('equipDeliveryType').value = eq.delivery_type || 'SELF_PROPELLED';
+            document.getElementById('equipDeliveryPrice').value = eq.delivery_price != null ? eq.delivery_price : 0;
+            document.getElementById('equipOperatorDoc').value = eq.operator_required_doc || '';
+            if (eq.main_image_url) {
+                const note = document.getElementById('equipPhotoNote');
+                note.hidden = false;
+                note.textContent = 'Текущее фото уже загружено. Новый файл заменит главное изображение.';
+            }
+        }
+
+        renderEquipmentSpecFields(equipmentSpecsOriginal);
+        document.getElementById('equipmentModal').classList.remove('hidden');
+    }
+
+    function closeEquipmentModal() {
+        document.getElementById('equipmentModal').classList.add('hidden');
+    }
+
+    function previewEquipmentPhoto(input) {
+        const preview = document.getElementById('equipPhotoPreview');
+        const file = input.files && input.files[0];
+        if (!file) {
+            preview.hidden = true;
+            preview.removeAttribute('src');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function (event) {
+            preview.src = event.target.result;
+            preview.hidden = false;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    async function submitEquipment(e) {
+        e.preventDefault();
+        const errorBox = document.getElementById('equipFormError');
+        const submitBtn = document.getElementById('equipSubmitBtn');
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+
+        const categoryId = Number(document.getElementById('equipCategory').value);
+        if (!categoryId) {
+            errorBox.hidden = false;
+            errorBox.textContent = 'Выберите категорию техники.';
+            return;
+        }
+
+        const specifications = collectSpecifications();
+
+        const overtimeRaw = document.getElementById('equipOvertimeRate').value;
+        const payload = {
+            category_id: categoryId,
+            name: document.getElementById('equipName').value.trim(),
+            description: document.getElementById('equipDescription').value.trim(),
+            price_per_shift: Number(document.getElementById('equipPriceShift').value),
+            price_per_hour: Number(document.getElementById('equipPriceHour').value),
+            overtime_hour_rate: overtimeRaw ? Number(overtimeRaw) : null,
+            delivery_type: document.getElementById('equipDeliveryType').value,
+            delivery_price: Number(document.getElementById('equipDeliveryPrice').value || 0),
+            has_operator: document.getElementById('equipHasOperator').checked,
+            allow_without_operator: document.getElementById('equipAllowWithoutOperator').checked,
+            operator_required_doc: document.getElementById('equipOperatorDoc').value.trim() || null,
+            specifications: specifications,
+            status: document.getElementById('equipStatus').value,
+            units_count: Math.max(1, Number(document.getElementById('equipUnitsCount').value) || 1)
+        };
+
+        const formId = document.getElementById('equipFormId').value;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Сохраняем...';
+
+        try {
+            const res = await apiFetch(formId ? `/api/v1/equipment/${formId}` : '/api/v1/equipment', {
+                method: formId ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось сохранить технику'));
+            const saved = await res.json();
+
+            const photoInput = document.getElementById('equipPhoto');
+            const file = photoInput.files && photoInput.files[0];
+            let photoWarning = '';
+            if (file) {
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('is_main', 'true');
+                const imageRes = await apiFetch(`/api/v1/equipment/${saved.id}/images`, {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!imageRes.ok) {
+                    photoWarning = await parseApiError(imageRes, 'Техника сохранена, но фото загрузить не удалось');
+                }
+            }
+
+            showToast(formId ? 'Техника обновлена' : 'Техника добавлена в парк', 'success');
+            if (photoWarning) showToast(photoWarning, 'warning');
+            closeEquipmentModal();
+            loadFleetCategories(true).catch(() => {});
+            loadFleetTable();
+            refreshDashboard();
+        } catch (error) {
+            errorBox.hidden = false;
+            errorBox.textContent = error.message;
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = formId ? 'Сохранить изменения' : 'Добавить технику';
+        }
+    }
+
+    function showCategoryError(message) {
+        const box = document.getElementById('categoryFormError');
+        box.hidden = !message;
+        box.textContent = message || '';
+    }
+
+    function renderCategoriesTable() {
+        const tbody = document.getElementById('categoriesTableBody');
+        if (!fleetCategoriesCache.length) {
+            tbody.innerHTML = '<tr><td colspan="4" class="muted">Категорий пока нет.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = fleetCategoriesCache.map(cat => `
+            <tr>
+                <td>${escapeHtml(cat.name)}</td>
+                <td class="mono">${escapeHtml(cat.slug)}</td>
+                <td class="num">${Number(cat.equipment_count || 0)}</td>
+                <td class="num" style="display:flex; gap:6px; justify-content:flex-end;">
+                    <button type="button" onclick="editCategory(${cat.id})" class="btn btn-outline is-small">Изменить</button>
+                    <button type="button" onclick="deleteCategory(${cat.id})" class="btn btn-outline is-small text-danger">Удалить</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function openCategoriesModal() {
+        showCategoryError('');
+        resetCategoryForm();
+        document.getElementById('categoriesTableBody').innerHTML = '<tr><td colspan="4" class="muted">Загрузка категорий...</td></tr>';
+        document.getElementById('categoriesModal').classList.remove('hidden');
+        try {
+            await loadFleetCategories(true);
+            renderCategoriesTable();
+        } catch (error) {
+            document.getElementById('categoriesTableBody').innerHTML = `<tr><td colspan="4" class="text-danger">${escapeHtml(error.message)}</td></tr>`;
+        }
+    }
+
+    function closeCategoriesModal() {
+        document.getElementById('categoriesModal').classList.add('hidden');
+    }
+
+    function resetCategoryForm() {
+        document.getElementById('categoryForm').reset();
+        document.getElementById('categoryFormId').value = '';
+        document.getElementById('categoryFormTitle').textContent = 'Новая категория';
+        document.getElementById('categorySubmitBtn').textContent = 'Создать категорию';
+        showCategoryError('');
+    }
+
+    function editCategory(catId) {
+        const cat = fleetCategoriesCache.find(item => Number(item.id) === Number(catId));
+        if (!cat) return;
+        showCategoryError('');
+        document.getElementById('categoryFormId').value = cat.id;
+        document.getElementById('categoryName').value = cat.name || '';
+        document.getElementById('categorySlug').value = cat.slug || '';
+        document.getElementById('categoryDescription').value = cat.description || '';
+        document.getElementById('categoryImageUrl').value = cat.image_url || '';
+        document.getElementById('categoryFormTitle').textContent = 'Редактирование категории';
+        document.getElementById('categorySubmitBtn').textContent = 'Сохранить категорию';
+        document.getElementById('categoryName').focus();
+    }
+
+    function transliterate(value) {
+        const map = {
+            'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
+            'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+            'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+            'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch', 'ъ': '',
+            'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya'
+        };
+        return String(value).toLowerCase().split('').map(ch => {
+            if (/[a-z0-9]/.test(ch)) return ch;
+            if (ch === ' ' || ch === '_' || ch === '/' || ch === '-') return '-';
+            return map[ch] != null ? map[ch] : '';
+        }).join('').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    }
+
+    function autoFillCategorySlug() {
+        if (document.getElementById('categoryFormId').value) return;
+        const slugInput = document.getElementById('categorySlug');
+        if (!slugInput.value.trim()) {
+            slugInput.value = transliterate(document.getElementById('categoryName').value);
+        }
+    }
+
+    async function submitCategory(e) {
+        e.preventDefault();
+        showCategoryError('');
+        const formId = document.getElementById('categoryFormId').value;
+        const payload = {
+            name: document.getElementById('categoryName').value.trim(),
+            slug: document.getElementById('categorySlug').value.trim(),
+            description: document.getElementById('categoryDescription').value.trim() || null,
+            image_url: document.getElementById('categoryImageUrl').value.trim() || null
+        };
+
+        const submitBtn = document.getElementById('categorySubmitBtn');
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Сохраняем...';
+        try {
+            const res = await apiFetch(formId ? `/api/v1/categories/${formId}` : '/api/v1/categories', {
+                method: formId ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                throw new Error(await parseApiError(res, 'Не удалось сохранить категорию'));
+            }
+            showToast(formId ? 'Категория обновлена' : 'Категория создана', 'success');
+            resetCategoryForm();
+            await loadFleetCategories(true);
+            renderCategoriesTable();
+            loadFleetTable();
+        } catch (error) {
+            showCategoryError(error.message);
+            showToast(error.message, 'error');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = document.getElementById('categoryFormId').value ? 'Сохранить категорию' : 'Создать категорию';
+        }
+    }
+
+    async function deleteCategory(catId) {
+        const cat = fleetCategoriesCache.find(item => Number(item.id) === Number(catId));
+        const name = cat ? cat.name : 'категорию';
+        if (!window.confirm(`Удалить категорию «${name}»? Если в ней есть техника, сервер откажет.`)) {
+            return;
+        }
+        showCategoryError('');
+        try {
+            const res = await apiFetch(`/api/v1/categories/${catId}`, { method: 'DELETE' });
+            if (!res.ok) throw new Error(await parseApiError(res, 'Не удалось удалить категорию'));
+            showToast('Категория удалена', 'success');
+            if (Number(document.getElementById('categoryFormId').value) === Number(catId)) {
+                resetCategoryForm();
+            }
+            await loadFleetCategories(true);
+            renderCategoriesTable();
+            loadFleetTable();
+        } catch (error) {
+            showCategoryError(error.message);
+            showToast(error.message, 'error');
         }
     }
 
@@ -1032,7 +2296,10 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ status: targetStatus, notes: notes })
             });
-            if (!res.ok) throw new Error('Ошибка перевода статуса');
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(apiErrorMessage(err, 'Ошибка перевода статуса'));
+            }
             showToast('Статус техники обновлен!', 'success');
             closeMaintModal();
             loadFleetTable();
@@ -1049,7 +2316,10 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ status: targetStatus, notes: '' })
             });
-            if (!res.ok) throw new Error('Ошибка обновления');
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(apiErrorMessage(err, 'Ошибка обновления'));
+            }
             showToast('Техника успешно возвращена в строй!', 'success');
             loadFleetTable();
             refreshDashboard();

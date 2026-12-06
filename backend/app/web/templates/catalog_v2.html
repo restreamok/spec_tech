@@ -1,0 +1,290 @@
+{% extends "base_v2.html" %}
+
+{% block title %}Каталог спецтехники — СпецТехАренда{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-head">
+        <div>
+            <nav class="breadcrumbs" aria-label="Хлебные крошки">
+                <a href="/">Главная</a>
+                <span aria-hidden="true">/</span>
+                <span>Каталог</span>
+            </nav>
+            <h1>Каталог техники</h1>
+            <p>Собственный парк с операторами и доставкой. Укажите даты — проверим занятость и подготовим документы.</p>
+        </div>
+        <span class="page-aside">{{ equipment|length }} единиц техники</span>
+    </div>
+
+    <div class="filter-bar" role="group" aria-label="Фильтры каталога">
+        <button type="button" class="chip is-active" data-filter-category="">Все</button>
+        {% for category in categories %}
+        <button type="button" class="chip" data-filter-category="{{ category.slug }}">{{ category.name }}</button>
+        {% endfor %}
+        <span class="filter-spacer"></span>
+        <label class="filter-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5"></circle>
+                <path d="M16 16l4.5 4.5"></path>
+            </svg>
+            <input type="search" id="searchInput" placeholder="Поиск по названию" autocomplete="off" aria-label="Поиск по каталогу">
+        </label>
+        <select class="filter-select" id="sortSelect" aria-label="Сортировка">
+            <option value="default">Сначала доступные</option>
+            <option value="price_asc">Цена: по возрастанию</option>
+            <option value="price_desc">Цена: по убыванию</option>
+            <option value="name">По названию</option>
+        </select>
+        <button type="button" class="chip" id="availableFilter" aria-pressed="false">Только доступные</button>
+    </div>
+
+    <div class="catalog-meta">
+        <span id="resultCount">Показано {{ equipment|length }} из {{ equipment|length }}</span>
+        <button type="button" class="text-btn" id="resetFilters">Сбросить фильтры</button>
+    </div>
+
+    <div class="equipment-grid catalog-grid" id="catalogGrid">
+        {% for eq in equipment %}
+        <article class="eq-card equipment-card"
+                 data-id="{{ eq.id }}"
+                 data-display-name="{{ eq.name }}"
+                 data-price="{{ eq.price_per_shift }}"
+                 data-price-hour="{{ eq.price_per_hour }}"
+                 data-delivery-price="{{ eq.delivery_price }}"
+                 data-delivery="{{ eq.delivery_type.value if eq.delivery_type else '' }}"
+                 data-without-op="{{ 'true' if eq.allow_without_operator else 'false' }}"
+                 data-status="{{ eq.status.value }}"
+                 data-required-doc="{{ eq.operator_required_doc or '' }}"
+                 data-category="{{ eq.category.slug if eq.category else '' }}"
+                 data-category-name="{{ eq.category.name if eq.category else 'Спецтехника' }}"
+                 data-units="{{ eq.units_count }}"
+                 data-image="{{ eq|equipment_image }}"
+                 data-search="{{ (eq.name ~ ' ' ~ (eq|spec_summary) ~ ' ' ~ (eq.category.name if eq.category else ''))|lower }}">
+            <a class="eq-media" href="/equipment/{{ eq.id }}" aria-label="{{ eq.name }} — подробнее">
+                <img src="{{ eq|equipment_image }}" alt="{{ eq.name }}" width="800" height="533" loading="lazy" decoding="async" onerror="this.src='/static/uploads/equipment/cat320.jpg'">
+            </a>
+            <div class="eq-body">
+                <div class="eq-meta">
+                    <span>{{ eq.category.name if eq.category else 'Спецтехника' }}</span>
+                    <span class="eq-status {% if eq.status.value == 'AVAILABLE' %}is-available{% elif eq.status.value == 'RENTED' %}is-rented{% elif eq.status.value == 'MAINTENANCE' %}is-maintenance{% endif %}">{{ eq.status|status_label }}</span>
+                </div>
+                <h3><a href="/equipment/{{ eq.id }}">{{ eq.name }}</a></h3>
+                <p class="eq-specs">{{ eq|spec_summary }}</p>
+                <div class="eq-foot">
+                    <div class="price">
+                        <strong>{{ eq.price_per_shift|price }}</strong><span>BYN / смена</span>
+                        <div class="price-secondary">или <strong>{{ eq.price_per_hour|price }} BYN / час</strong> · от 2 ч</div>
+                        {% set hourly_eight = eq.price_per_hour * 8 %}
+                        {% if hourly_eight > eq.price_per_shift %}
+                        <div class="price-secondary">Смена выгоднее на {{ (hourly_eight - eq.price_per_shift)|price }} BYN</div>
+                        {% endif %}
+                    </div>
+                    <button type="button" class="eq-add" data-add-to-cart aria-label="Добавить {{ eq.name }} в корзину" title="В корзину">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                            <path d="M3.5 4.5h2l2 10.5h10.2l2-8H6"></path>
+                            <path d="M12 7v6M9 10h6"></path>
+                        </svg>
+                    </button>
+                </div>
+                <div class="eq-actions">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="triggerBookingFromCard({{ eq.id }})">Выбрать даты</button>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+
+    <div class="empty-state hidden" id="emptyResults">
+        <h2>Ничего не найдено</h2>
+        <p>Попробуйте изменить запрос или сбросить фильтры — в парке есть техника под разные задачи.</p>
+        <button type="button" class="btn btn-dark" id="resetFiltersEmpty">Сбросить фильтры</button>
+    </div>
+</div>
+
+{% include "partials/_booking_modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/v2/booking.js?v=20261105d"></script>
+<script>
+    (() => {
+        const grid = document.getElementById('catalogGrid');
+        if (!grid) return;
+
+        const cards = Array.from(grid.querySelectorAll('.equipment-card'));
+        const searchInput = document.getElementById('searchInput');
+        const sortSelect = document.getElementById('sortSelect');
+        const availableFilter = document.getElementById('availableFilter');
+        const resultCount = document.getElementById('resultCount');
+        const emptyResults = document.getElementById('emptyResults');
+        const chips = Array.from(document.querySelectorAll('[data-filter-category]'));
+
+        const state = {
+            category: 'all',
+            query: '',
+            sort: 'default',
+            availableOnly: false
+        };
+
+        function cardData(card) {
+            return {
+                id: Number(card.dataset.id),
+                name: card.dataset.displayName,
+                price: Number(card.dataset.price),
+                price_hour: Number(card.dataset.priceHour),
+                delivery_price: Number(card.dataset.deliveryPrice),
+                delivery_type: card.dataset.delivery,
+                allow_without_operator: card.dataset.withoutOp === 'true',
+                required_doc: card.dataset.requiredDoc,
+                status: card.dataset.status,
+                category: card.dataset.category,
+                category_name: card.dataset.categoryName,
+                units_count: Number(card.dataset.units || 1),
+                image: card.dataset.image
+            };
+        }
+
+        function syncChips() {
+            chips.forEach(chip => {
+                const active = (chip.dataset.filterCategory || 'all') === state.category;
+                chip.classList.toggle('is-active', active);
+                chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            availableFilter.classList.toggle('is-active', state.availableOnly);
+            availableFilter.setAttribute('aria-pressed', state.availableOnly ? 'true' : 'false');
+        }
+
+        function applyFilters() {
+            const query = state.query.toLowerCase().trim();
+            let visible = 0;
+
+            cards.forEach(card => {
+                const matchesCategory = state.category === 'all' || card.dataset.category === state.category;
+                const matchesQuery = !query || (card.dataset.search || '').includes(query);
+                const matchesAvailable = !state.availableOnly || card.dataset.status === 'AVAILABLE';
+                const show = matchesCategory && matchesQuery && matchesAvailable;
+                card.classList.toggle('hidden', !show);
+                if (show) visible += 1;
+            });
+
+            const sorted = cards.slice().sort((a, b) => {
+                if (state.sort === 'price_asc') return Number(a.dataset.price) - Number(b.dataset.price);
+                if (state.sort === 'price_desc') return Number(b.dataset.price) - Number(a.dataset.price);
+                if (state.sort === 'name') return a.dataset.displayName.localeCompare(b.dataset.displayName, 'ru');
+                const aAvailable = a.dataset.status === 'AVAILABLE' ? 0 : 1;
+                const bAvailable = b.dataset.status === 'AVAILABLE' ? 0 : 1;
+                return aAvailable - bAvailable || Number(a.dataset.id) - Number(b.dataset.id);
+            });
+            sorted.forEach(card => grid.appendChild(card));
+
+            emptyResults.classList.toggle('hidden', visible !== 0);
+            resultCount.textContent = `Показано ${visible} из ${cards.length}`;
+            syncChips();
+            updateURL();
+        }
+
+        function updateURL() {
+            const params = new URLSearchParams();
+            if (state.category !== 'all') params.set('cat', state.category);
+            if (state.query) params.set('q', state.query);
+            if (state.sort !== 'default') params.set('sort', state.sort);
+            const url = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`;
+            window.history.replaceState({}, '', url);
+        }
+
+        function resetFilters() {
+            state.category = 'all';
+            state.query = '';
+            state.sort = 'default';
+            state.availableOnly = false;
+            searchInput.value = '';
+            sortSelect.value = 'default';
+            applyFilters();
+        }
+
+        chips.forEach(chip => {
+            chip.addEventListener('click', () => {
+                state.category = chip.dataset.filterCategory || 'all';
+                applyFilters();
+            });
+        });
+
+        searchInput.addEventListener('input', () => {
+            state.query = searchInput.value;
+            applyFilters();
+        });
+
+        sortSelect.addEventListener('change', () => {
+            state.sort = sortSelect.value;
+            applyFilters();
+        });
+
+        availableFilter.addEventListener('click', () => {
+            state.availableOnly = !state.availableOnly;
+            applyFilters();
+        });
+
+        document.getElementById('resetFilters').addEventListener('click', resetFilters);
+        document.getElementById('resetFiltersEmpty').addEventListener('click', resetFilters);
+
+        /* Корзина */
+        grid.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-add-to-cart]');
+            if (!button) return;
+            const card = button.closest('.equipment-card');
+            const data = cardData(card);
+            const result = STA.cart.add({
+                id: data.id,
+                name: data.name,
+                price: data.price,
+                price_hour: data.price_hour,
+                delivery_price: data.delivery_price,
+                delivery_type: data.delivery_type,
+                allow_without_operator: data.allow_without_operator,
+                required_doc: data.required_doc,
+                category: data.category_name,
+                units_count: data.units_count || 1,
+                image: data.image
+            });
+            if (result) {
+                button.classList.add('is-added');
+                button.setAttribute('aria-label', 'Добавлено в корзину');
+            }
+        });
+
+        /* Восстановление параметров */
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('cat')) state.category = params.get('cat');
+        if (params.get('q')) {
+            state.query = params.get('q');
+            searchInput.value = state.query;
+        }
+        if (params.get('sort')) {
+            state.sort = params.get('sort');
+            sortSelect.value = state.sort;
+        }
+        applyFilters();
+
+        if (params.has('selected')) {
+            const selected = parseInt(params.get('selected'), 10);
+            if (!isNaN(selected)) {
+                window.setTimeout(() => triggerBookingFromCard(selected), 350);
+            }
+        }
+
+        /* Модальное окно бронирования */
+        window.triggerBookingFromCard = function (eqId) {
+            const card = document.querySelector(`.equipment-card[data-id="${eqId}"]`);
+            if (!card) return;
+            const data = cardData(card);
+            if (data.status === 'MAINTENANCE') {
+                showToast('Машина на техническом обслуживании. Выберите другую единицу.', 'warning');
+                return;
+            }
+            window.STA.booking.open(data);
+        };
+
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,251 @@
+{% extends "base_v2.html" %}
+
+{% block title %}{{ equipment.name }} — аренда в Минске | СпецТехАренда{% endblock %}
+{% block meta_description %}{{ equipment.name }}: аренда с оператором и доставкой по Минску и области. Цена {{ equipment.price_per_shift|price }} BYN за смену.{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div style="padding-top:24px;">
+        <nav class="breadcrumbs" aria-label="Хлебные крошки">
+            <a href="/">Главная</a>
+            <span aria-hidden="true">/</span>
+            <a href="/catalog">Каталог</a>
+            {% if equipment.category %}
+            <span aria-hidden="true">/</span>
+            <a href="/catalog?cat={{ equipment.category.slug }}">{{ equipment.category.name }}</a>
+            {% endif %}
+            <span aria-hidden="true">/</span>
+            <span>{{ equipment.name }}</span>
+        </nav>
+    </div>
+
+    <div class="detail-grid">
+        <div class="detail-media">
+            <div class="detail-media-main">
+                <img id="detailMainImage" src="{{ equipment|equipment_image }}" alt="{{ equipment.name }}" width="1100" height="760" onerror="this.src='/static/uploads/equipment/cat320.jpg'">
+            </div>
+            {% set images = equipment|equipment_gallery %}
+            {% if images|length > 1 %}
+            <div class="detail-thumbs" aria-label="Фотографии техники">
+                {% for image in images %}
+                <img src="{{ image }}" alt="{{ equipment.name }} — фото {{ loop.index }}" loading="lazy" data-detail-thumb>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="detail-body">
+            <span class="detail-category">{{ equipment.category.name if equipment.category else 'Спецтехника' }}</span>
+            <h1>{{ equipment.name }}</h1>
+            <p class="detail-specs">{{ equipment|spec_summary }}</p>
+
+            <div class="detail-price">
+                <strong>{{ equipment.price_per_shift|price }}</strong>
+                <span>BYN / смена</span>
+            </div>
+            <p class="detail-price-secondary">
+                По часам: <strong>{{ equipment.price_per_hour|price }} BYN / час</strong> · от 2 до 12 ч
+            </p>
+            {% set hourly_eight = equipment.price_per_hour * 8 %}
+            {% if hourly_eight > equipment.price_per_shift %}
+            <p class="detail-savings">Смена выгоднее на {{ (hourly_eight - equipment.price_per_shift)|price }} BYN</p>
+            {% endif %}
+
+            <div class="detail-actions">
+                <button type="button" class="btn btn-dark" id="bookDatesBtn">Выбрать даты</button>
+                <button type="button" class="btn btn-outline" id="addToCartBtn"
+                        data-id="{{ equipment.id }}"
+                        data-name="{{ equipment.name }}"
+                        data-status="{{ equipment.status.value }}"
+                        data-price="{{ equipment.price_per_shift }}"
+                        data-price-hour="{{ equipment.price_per_hour }}"
+                        data-delivery-price="{{ equipment.delivery_price }}"
+                        data-delivery="{{ equipment.delivery_type.value if equipment.delivery_type else '' }}"
+                        data-without-op="{{ 'true' if equipment.allow_without_operator else 'false' }}"
+                        data-required-doc="{{ equipment.operator_required_doc or '' }}"
+                        data-category="{{ equipment.category.name if equipment.category else 'Спецтехника' }}"
+                        data-units="{{ equipment.units_count }}"
+                        data-image="{{ equipment|equipment_image }}">
+                    В корзину
+                </button>
+            </div>
+
+            <p class="detail-description">{{ equipment.description }}</p>
+
+            <ul class="detail-notes">
+                <li>
+                    <span class="note-key">Статус</span>
+                    <span class="eq-status {% if equipment.status.value == 'AVAILABLE' %}is-available{% elif equipment.status.value == 'RENTED' %}is-rented{% elif equipment.status.value == 'MAINTENANCE' %}is-maintenance{% endif %}">{{ equipment.status|status_label }}</span>
+                </li>
+                <li>
+                    <span class="note-key">Доставка</span>
+                    <span>
+                        {% if equipment.delivery_type and equipment.delivery_type.value == 'LOWBOY_TRAILER' %}Низкорамный трал{% else %}Своим ходом{% endif %}
+                        {% if equipment.delivery_price %} · {{ equipment.delivery_price|price }} BYN{% endif %}
+                    </span>
+                </li>
+                <li>
+                    <span class="note-key">Оператор</span>
+                    <span>{% if equipment.has_operator %}Предоставляем машиниста{% else %}Без оператора{% endif %}{% if equipment.allow_without_operator %} · возможна аренда без машиниста{% endif %}</span>
+                </li>
+                {% if equipment.allow_without_operator and equipment.operator_required_doc %}
+                <li>
+                    <span class="note-key">Документ</span>
+                    <span>{{ equipment.operator_required_doc }}</span>
+                </li>
+                {% endif %}
+                <li>
+                    <span class="note-key">Смена</span>
+                    <span>8 часов. Переработка — {{ (equipment.overtime_hour_rate or equipment.price_per_hour)|price }} BYN / час.</span>
+                </li>
+                <li>
+                    <span class="note-key">По часам</span>
+                    <span>{{ equipment.price_per_hour|price }} BYN / час · минимум 2 ч, максимум 12 ч, с 08:00 до 20:00. В стоимость входит только работа на объекте, подача — отдельно.</span>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    {% set rows = equipment|spec_rows %}
+    {% if rows %}
+    <section class="section section-tight" aria-labelledby="specs-title">
+        <div class="section-head">
+            <h2 id="specs-title">Характеристики</h2>
+            <p class="section-note">Данные из технического паспорта машины. Уточнить комплектацию можно у диспетчера.</p>
+        </div>
+        <table class="spec-table">
+            <tbody>
+                {% for row in rows %}
+                <tr>
+                    <th scope="row">{{ row.label }}</th>
+                    <td>{{ row.value }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+
+    {% if related %}
+    <section class="section" aria-labelledby="related-title">
+        <div class="section-head">
+            <h2 id="related-title">Ещё в этой категории</h2>
+            <a class="arrow-link" href="/catalog{% if equipment.category %}?cat={{ equipment.category.slug }}{% endif %}">Смотреть категорию →</a>
+        </div>
+        <div class="equipment-grid">
+            {% for eq in related %}
+            <article class="eq-card">
+                <a class="eq-media" href="/equipment/{{ eq.id }}" aria-label="{{ eq.name }} — подробнее">
+                    <img src="{{ eq|equipment_image }}" alt="{{ eq.name }}" width="800" height="533" loading="lazy" decoding="async" onerror="this.src='/static/uploads/equipment/cat320.jpg'">
+                </a>
+                <div class="eq-body">
+                    <div class="eq-meta"><span>{{ eq.category.name if eq.category else 'Спецтехника' }}</span></div>
+                    <h3><a href="/equipment/{{ eq.id }}">{{ eq.name }}</a></h3>
+                    <p class="eq-specs">{{ eq|spec_summary }}</p>
+                    <div class="eq-foot">
+                        <div class="price">
+                            <strong>{{ eq.price_per_shift|price }}</strong><span>BYN / смена</span>
+                            <div class="price-secondary">или <strong>{{ eq.price_per_hour|price }} BYN / час</strong></div>
+                        </div>
+                        <button type="button" class="btn btn-outline btn-sm" data-book-related
+                                data-id="{{ eq.id }}"
+                                data-name="{{ eq.name }}"
+                                data-status="{{ eq.status.value }}"
+                                data-price="{{ eq.price_per_shift }}"
+                                data-price-hour="{{ eq.price_per_hour }}"
+                                data-delivery-price="{{ eq.delivery_price }}"
+                                data-delivery="{{ eq.delivery_type.value if eq.delivery_type else '' }}"
+                                data-without-op="{{ 'true' if eq.allow_without_operator else 'false' }}"
+                                data-required-doc="{{ eq.operator_required_doc or '' }}"
+                                data-category="{{ eq.category.name if eq.category else 'Спецтехника' }}"
+                                data-units="{{ eq.units_count }}">Выбрать даты</button>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% include "partials/_booking_modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/v2/booking.js?v=20261105d"></script>
+<script>
+    (() => {
+        const mainImage = document.getElementById('detailMainImage');
+        document.querySelectorAll('[data-detail-thumb]').forEach((thumb) => {
+            thumb.addEventListener('click', () => {
+                mainImage.src = thumb.src;
+                mainImage.alt = thumb.alt;
+            });
+        });
+
+        const button = document.getElementById('addToCartBtn');
+
+        function bookingData(dataset) {
+            return {
+                id: Number(dataset.id),
+                name: dataset.name,
+                price: Number(dataset.price),
+                price_hour: Number(dataset.priceHour),
+                delivery_price: Number(dataset.deliveryPrice),
+                delivery_type: dataset.delivery || '',
+                allow_without_operator: dataset.withoutOp === 'true',
+                required_doc: dataset.requiredDoc || '',
+                status: dataset.status,
+                units_count: Number(dataset.units || 1),
+                category_name: dataset.category || 'Спецтехника'
+            };
+        }
+
+        function openBooking(dataset) {
+            const data = bookingData(dataset);
+            if (data.status === 'MAINTENANCE') {
+                window.showToast('Машина на техническом обслуживании. Выберите другую единицу.', 'warning');
+                return;
+            }
+            window.STA.booking.open(data);
+        }
+
+        const bookButton = document.getElementById('bookDatesBtn');
+        if (button && bookButton) {
+            bookButton.addEventListener('click', () => openBooking(button.dataset));
+        }
+
+        document.querySelectorAll('[data-book-related]').forEach((relatedButton) => {
+            relatedButton.addEventListener('click', () => openBooking(relatedButton.dataset));
+        });
+
+        if (!button) return;
+
+        function syncState() {
+            if (STA.cart.has(button.dataset.id)) {
+                button.textContent = 'В корзине';
+                button.disabled = true;
+            }
+        }
+
+        button.addEventListener('click', () => {
+            STA.cart.add({
+                id: Number(button.dataset.id),
+                name: button.dataset.name,
+                price: Number(button.dataset.price),
+                price_hour: Number(button.dataset.priceHour),
+                delivery_price: Number(button.dataset.deliveryPrice),
+                delivery_type: button.dataset.delivery,
+                allow_without_operator: button.dataset.withoutOp === 'true',
+                required_doc: button.dataset.requiredDoc,
+                category: button.dataset.category,
+                units_count: Number(button.dataset.units || 1),
+                image: button.dataset.image
+            });
+            syncState();
+        });
+
+        window.addEventListener('sta:cart-change', syncState);
+        syncState();
+    })();
+</script>
+{% endblock %}

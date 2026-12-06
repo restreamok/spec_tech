@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}СпецТехАренда — Маркетплейс аренды строительной техники в Минске{% endblock %}</title>
+    <title>{% block title %}СпецТехАренда — Аренда строительной и специальной техники в Минске{% endblock %}</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -46,7 +46,7 @@
 </head>
 <body class="flex flex-col min-h-full text-slate-900 bg-[#f8f9fa] antialiased selection:bg-amber-500 selection:text-slate-950">
 
-    <!-- Верхняя информационная полоса маркетплейса (High Density Top Utility Bar) -->
+    <!-- Верхняя информационная полоса парка спецтехники (High Density Top Utility Bar) -->
     <div class="bg-slate-950 text-slate-300 text-[11px] border-b border-slate-800/80 px-4 py-1.5 hidden sm:block">
         <div class="max-w-7xl mx-auto flex items-center justify-between">
             <div class="flex items-center space-x-4">
@@ -75,7 +75,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-14">
                 
-                <!-- Логотип маркетплейса спецтехники -->
+                <!-- Логотип парка спецтехники -->
                 <div class="flex items-center space-x-6">
                     <a href="/" class="flex items-center space-x-2.5 group">
                         <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-slate-950 font-black text-base shadow-sm group-hover:bg-amber-400 transition">
@@ -199,7 +199,9 @@
                 icon = '⚠️';
             }
             toast.className = `${bgClass} px-3.5 py-2.5 rounded-lg shadow-lg text-xs flex items-center space-x-2 pointer-events-auto transition transform translate-y-2 opacity-0 duration-200 font-medium`;
-            toast.innerHTML = `<span class="font-bold">${icon}</span><span>${message}</span>`;
+            toast.innerHTML = '<span class="font-bold"></span><span></span>';
+            toast.firstElementChild.textContent = icon;
+            toast.lastElementChild.textContent = message;
             container.appendChild(toast);
             setTimeout(() => {
                 toast.classList.remove('translate-y-2', 'opacity-0');
@@ -212,6 +214,94 @@
 
         function getAuthToken() {
             return localStorage.getItem('access_token') || '';
+        }
+
+        // P0-2: защищённое скачивание PDF через fetch + blob.
+        // JWT передаётся только в заголовке Authorization, а не в query-строке.
+        async function downloadFileWithAuth(url, filename) {
+            const token = getAuthToken();
+            if (!token) {
+                showToast('Войдите в систему для скачивания документа', 'warning');
+                return;
+            }
+            try {
+                const response = await fetch(url, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.status === 401) {
+                    showToast('Сессия истекла. Войдите заново.', 'warning');
+                    return;
+                }
+                if (!response.ok) {
+                    let message = 'Не удалось скачать документ';
+                    try {
+                        const body = await response.json();
+                        message = apiErrorMessage(body, message);
+                    } catch (e) { /* тело ответа не JSON */ }
+                    showToast(message, 'error');
+                    return;
+                }
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = objectUrl;
+                link.download = filename || 'document.pdf';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+            } catch (e) {
+                showToast('Ошибка сети при скачивании документа', 'error');
+            }
+        }
+
+        // Единый разбор ошибок API: detail может быть строкой или объектом
+        // (например, структурированный 409 BOOKING_CONFLICT).
+        function apiErrorMessage(payload, fallback) {
+            if (!payload) return fallback;
+            const detail = payload.detail;
+            if (typeof detail === 'string' && detail.trim()) return detail;
+            if (detail && typeof detail === 'object') {
+                const base = detail.message || payload.message || fallback;
+                if (detail.conflict_order_id) {
+                    return `${base} (конфликтующий заказ #${detail.conflict_order_id})`;
+                }
+                return base;
+            }
+            return payload.message || fallback;
+        }
+
+        // H-5: открыть защищённый файл (скан удостоверения) в новой вкладке.
+        async function openFileWithAuth(url) {
+            const token = getAuthToken();
+            if (!token) {
+                showToast('Войдите в систему для просмотра документа', 'warning');
+                return;
+            }
+            const newTab = window.open('', '_blank');
+            try {
+                const response = await fetch(url, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!response.ok) {
+                    if (newTab) newTab.close();
+                    let body = null;
+                    try { body = await response.json(); } catch (e) { /* not JSON */ }
+                    showToast(apiErrorMessage(body, 'Не удалось открыть документ'), 'error');
+                    return;
+                }
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                if (newTab) {
+                    newTab.location.href = objectUrl;
+                } else {
+                    window.open(objectUrl, '_blank');
+                }
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+            } catch (e) {
+                if (newTab) newTab.close();
+                showToast('Ошибка сети при открытии документа', 'error');
+            }
         }
 
         function getCurrentUser() {
@@ -255,8 +345,18 @@
         }
 
         function logout() {
+            const refresh = localStorage.getItem('refresh_token');
+            if (refresh) {
+                fetch('/api/v1/auth/logout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: refresh })
+                }).catch(() => {});
+            }
             localStorage.removeItem('access_token');
+            localStorage.removeItem('refresh_token');
             localStorage.removeItem('user_data');
+            document.cookie = 'access_token=; path=/; max-age=0';
             showToast('Сессия завершена', 'warning');
             updateAuthUI();
             setTimeout(() => window.location.reload(), 400);

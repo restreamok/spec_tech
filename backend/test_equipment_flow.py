@@ -5,8 +5,8 @@ import asyncio
 import io
 import os
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+from tests.pg_test_env import make_test_engine
 
 from app.db.base import Base
 from app.models.user import User, UserRole, CustomerType
@@ -14,19 +14,14 @@ from app.core.security import get_password_hash
 from app.api.deps import get_db
 from app.main import app
 
-# Создаем изолированную базу данных SQLite в памяти с StaticPool (один общий пул соединений)
-TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
-test_engine = create_async_engine(
-    TEST_DB_URL,
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-    echo=False
-)
+# Создаем изолированную базу данных PostgreSQL для этого сьюта
+test_engine, _ = make_test_engine("equipment_flow")
 TestSessionLocal = async_sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
 
 
 async def init_test_db():
     async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
     # Создаем тестовых пользователей: Администратора и Клиента

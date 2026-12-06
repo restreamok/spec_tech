@@ -107,8 +107,8 @@ async def create_category(
     check_query = select(Category).where(
         (Category.slug == category_in.slug) | (Category.name == category_in.name)
     )
-    result = await db.execute(check_query)
-    existing = result.scalar_one_or_none()
+    result = await db.execute(check_query.limit(1))
+    existing = result.scalars().first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -163,8 +163,8 @@ async def update_category(
             Category.id != category_id,
             ((Category.slug == category_in.slug) | (Category.name == category_in.name))
         )
-        conflict_result = await db.execute(conflict_query)
-        if conflict_result.scalar_one_or_none():
+        conflict_result = await db.execute(conflict_query.limit(1))
+        if conflict_result.scalars().first():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Категория с таким именем или slug уже существует"

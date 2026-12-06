@@ -1,0 +1,2274 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Макет: каталог, меню и типографика — СпецТехАренда</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #161616;
+            --ink-soft: #3d3d39;
+            --muted: #70706a;
+            --line: #e4e3de;
+            --line-strong: #cfcec8;
+            --paper: #ffffff;
+            --surface: #f6f6f3;
+            --yellow: #ffc300;
+            --yellow-hover: #e8b100;
+            --danger: #a05b4d;
+            --radius: 2px;
+            --container: 1280px;
+            --gutter: 32px;
+            --sans: "Golos Text", "Segoe UI", Arial, sans-serif;
+            --mono: "IBM Plex Mono", Consolas, monospace;
+
+            --label-font: var(--sans);
+            --label-size: 12px;
+            --label-weight: 500;
+            --label-transform: none;
+            --label-spacing: 0;
+            --meta-size: 12px;
+            --note-size: 12px;
+            --table-size: 13px;
+            --table-head-size: 12px;
+            --badge-size: 12px;
+            --crumb-size: 12px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            background: var(--paper);
+            color: var(--ink);
+            font-family: var(--sans);
+            font-size: 15px;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            text-rendering: optimizeLegibility;
+        }
+
+        body[data-type="current"] {
+            --label-font: var(--mono);
+            --label-size: 9px;
+            --label-transform: uppercase;
+            --label-spacing: 0.06em;
+            --meta-size: 9px;
+            --note-size: 10px;
+            --table-size: 11px;
+            --table-head-size: 8px;
+            --badge-size: 8px;
+            --crumb-size: 10px;
+            font-variant-numeric: normal;
+        }
+
+        body[data-type="b"] {
+            --label-size: 13px;
+            --meta-size: 13px;
+            --note-size: 13px;
+            --table-size: 13px;
+            --table-head-size: 12px;
+            --badge-size: 12px;
+            --crumb-size: 13px;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        button {
+            font: inherit;
+            color: inherit;
+        }
+
+        img {
+            display: block;
+            max-width: 100%;
+        }
+
+        svg {
+            display: block;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: var(--container);
+            margin: 0 auto;
+            padding: 0 var(--gutter);
+        }
+
+        /* ---------- Служебная панель макета ---------- */
+
+        .mock-bar {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: var(--ink);
+            color: #fff;
+        }
+
+        .mock-bar-inner {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px 24px;
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 12px 24px;
+        }
+
+        .mock-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .mock-tag {
+            padding: 2px 6px;
+            border: 1px solid #5a5a54;
+            border-radius: var(--radius);
+            color: #d8d8d0;
+            font-size: 12px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        .mock-title {
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .mock-switch {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mock-switch-label {
+            color: #b9b9b1;
+            font-size: 12px;
+        }
+
+        .mock-switch button {
+            min-height: 30px;
+            padding: 0 12px;
+            background: transparent;
+            border: 1px solid #4a4a45;
+            border-radius: var(--radius);
+            color: #fff;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .mock-switch button:hover {
+            border-color: #fff;
+        }
+
+        .mock-switch button.is-active {
+            background: #fff;
+            border-color: #fff;
+            color: var(--ink);
+        }
+
+        .mock-hint {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 24px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--line);
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .mock-hint::before {
+            content: "";
+            flex: 0 0 auto;
+            width: 6px;
+            height: 6px;
+            background: var(--ink);
+        }
+
+        /* ---------- Шапка ---------- */
+
+        .site-header {
+            position: relative;
+            z-index: 20;
+            background: #fff;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .header-top {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 20px;
+            min-height: 70px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 2px;
+        }
+
+        .icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: var(--radius);
+            color: var(--ink-soft);
+            cursor: pointer;
+            transition: color 120ms ease, border-color 120ms ease;
+        }
+
+        .icon-btn:hover {
+            color: var(--ink);
+            border-color: var(--line-strong);
+        }
+
+        .cart-link {
+            position: relative;
+        }
+
+        .cart-badge {
+            position: absolute;
+            top: 0;
+            right: 0;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 4px;
+            background: var(--ink);
+            border-radius: var(--radius);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            line-height: 18px;
+            text-align: center;
+        }
+
+        .logo {
+            display: inline-flex;
+            align-items: center;
+            justify-self: center;
+        }
+
+        .logo img {
+            width: auto;
+            height: 28px;
+        }
+
+        .catalog-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            height: 34px;
+            padding: 0;
+            background: none;
+            border: 0;
+            border-bottom: 1px solid transparent;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        .catalog-link:hover {
+            border-bottom-color: var(--ink);
+        }
+
+        .catalog-link .chevron {
+            transition: transform 150ms ease;
+        }
+
+        .catalog-link.is-open .chevron {
+            transform: rotate(180deg);
+        }
+
+        .catalog-panel {
+            position: absolute;
+            top: 100%;
+            left: max(24px, calc((100vw - 1280px) / 2 + 32px));
+            z-index: 30;
+            width: 420px;
+            max-width: calc(100vw - 48px);
+            background: #fff;
+            border: 1px solid var(--line-strong);
+            border-top: 0;
+        }
+
+        .catalog-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 15;
+            background: rgba(22, 22, 22, 0.18);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 160ms ease;
+        }
+
+        .catalog-backdrop.is-open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .catalog-panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .catalog-panel-title {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .catalog-panel-all {
+            font-size: 12px;
+            font-weight: 500;
+            border-bottom: 1px solid var(--ink);
+        }
+
+        .catalog-item {
+            display: grid;
+            grid-template-columns: 1fr auto 18px;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .catalog-item:hover {
+            background: var(--surface);
+        }
+
+        .catalog-item-name {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .catalog-item-count {
+            color: var(--muted);
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .catalog-item-arrow {
+            color: var(--muted);
+        }
+
+        .catalog-panel-foot {
+            padding: 12px 16px;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .catalog-panel-foot a {
+            border-bottom: 1px solid var(--ink);
+        }
+
+        /* ---------- Кнопки ---------- */
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 42px;
+            padding: 0 18px;
+            border: 1px solid transparent;
+            border-radius: var(--radius);
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+        }
+
+        .btn-yellow {
+            background: var(--yellow);
+            border-color: var(--yellow);
+            color: var(--ink);
+        }
+
+        .btn-yellow:hover {
+            background: var(--yellow-hover);
+            border-color: var(--yellow-hover);
+        }
+
+        .btn-outline {
+            background: #fff;
+            border-color: var(--line-strong);
+            color: var(--ink);
+        }
+
+        .btn-outline:hover {
+            border-color: var(--ink);
+        }
+
+        .btn-dark {
+            background: var(--ink);
+            border-color: var(--ink);
+            color: #fff;
+        }
+
+        .arrow-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border-bottom: 1px solid transparent;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .arrow-link:hover {
+            border-bottom-color: var(--ink);
+        }
+
+        /* ---------- Hero ---------- */
+
+        .hero {
+            padding: 56px 0 48px;
+        }
+
+        .hero-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(360px, 0.8fr);
+            align-items: end;
+            gap: 48px;
+        }
+
+        .hero h1 {
+            max-width: 720px;
+            margin: 0;
+            font-size: clamp(40px, 4.4vw, 64px);
+            font-weight: 600;
+            letter-spacing: -0.045em;
+            line-height: 1.02;
+        }
+
+        .hero-lead {
+            max-width: 520px;
+            margin: 18px 0 0;
+            color: var(--muted);
+            font-size: 17px;
+            line-height: 1.5;
+        }
+
+        .hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 26px;
+        }
+
+        .hero-card {
+            background: #fff;
+            border: 1px solid var(--line);
+        }
+
+        .hero-card-media {
+            display: block;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .hero-card-media img {
+            width: 100%;
+            height: 220px;
+            object-fit: cover;
+        }
+
+        .hero-card-body {
+            padding: 16px;
+        }
+
+        .hero-card h2 {
+            margin: 8px 0 0;
+            font-size: 20px;
+            line-height: 1.2;
+        }
+
+        .hero-card-specs {
+            margin: 8px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .hero-card-foot {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: 16px;
+            padding-top: 14px;
+            border-top: 1px solid var(--line);
+        }
+
+        .price strong {
+            display: block;
+            font-family: var(--sans);
+            font-size: 24px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            letter-spacing: -0.035em;
+            line-height: 1;
+        }
+
+        .price-label {
+            display: block;
+            margin-top: 5px;
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--label-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            line-height: 1.2;
+            text-transform: var(--label-transform);
+        }
+
+        /* ---------- Секции ---------- */
+
+        .section {
+            padding: 48px 0;
+            border-top: 1px solid var(--line);
+        }
+
+        .section-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 16px 24px;
+            margin-bottom: 24px;
+        }
+
+        .section-head h2 {
+            margin: 0;
+            font-size: clamp(26px, 2.4vw, 34px);
+            font-weight: 600;
+            letter-spacing: -0.035em;
+            line-height: 1.05;
+        }
+
+        .section-note {
+            max-width: 440px;
+            margin: 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .eyebrow {
+            margin: 0 0 8px;
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--label-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        /* ---------- Каталог: список категорий ---------- */
+
+        .cat-list {
+            border-top: 1px solid var(--line-strong);
+        }
+
+        .cat-row {
+            display: grid;
+            grid-template-columns: 44px minmax(180px, 260px) 1fr auto 20px;
+            align-items: center;
+            gap: 20px;
+            padding: 16px 0;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .cat-row:hover {
+            background: var(--surface);
+        }
+
+        .cat-num {
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--label-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        .cat-name {
+            font-size: 18px;
+            font-weight: 500;
+        }
+
+        .cat-desc {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .cat-count {
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--meta-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-align: right;
+            text-transform: var(--label-transform);
+            white-space: nowrap;
+        }
+
+        .cat-arrow {
+            color: var(--muted);
+        }
+
+        /* ---------- Как арендовать ---------- */
+
+        .steps {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 24px;
+        }
+
+        .step {
+            padding-top: 14px;
+            border-top: 1px solid var(--line-strong);
+        }
+
+        .step-num {
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--label-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        .step h3 {
+            margin: 8px 0 6px;
+            font-size: 18px;
+            font-weight: 500;
+        }
+
+        .step p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        /* ---------- Витрина типографики ---------- */
+
+        .breadcrumbs {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 20px;
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--crumb-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        .breadcrumbs .sep {
+            color: var(--line-strong);
+        }
+
+        .breadcrumbs .current {
+            color: var(--ink-soft);
+        }
+
+        .showcase-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+            gap: 24px;
+        }
+
+        .card {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+        }
+
+        .card-body {
+            padding: 18px;
+        }
+
+        .card-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .card-head h3 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 500;
+        }
+
+        .equipment-demo .card-media {
+            display: block;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .equipment-demo .card-media img {
+            width: 100%;
+            height: 210px;
+            object-fit: cover;
+        }
+
+        .meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--meta-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        .equipment-demo h4 {
+            margin: 8px 0 0;
+            font-size: 22px;
+            font-weight: 500;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+        }
+
+        .equipment-demo .specs {
+            margin: 8px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .equipment-demo .price-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: 18px;
+            padding-top: 14px;
+            border-top: 1px solid var(--line);
+        }
+
+        .price-secondary {
+            margin-top: 7px;
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--label-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        .price-secondary strong {
+            color: var(--ink);
+            font-family: var(--sans);
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 500;
+        }
+
+        /* ---------- Бейджи ---------- */
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            min-height: 22px;
+            padding: 0 8px;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius);
+            color: var(--ink-soft);
+            font-family: var(--label-font);
+            font-size: var(--badge-size);
+            font-weight: 500;
+            letter-spacing: var(--label-spacing);
+            line-height: 1;
+            text-transform: var(--label-transform);
+            white-space: nowrap;
+        }
+
+        .badge.is-ok {
+            border-color: #9db39a;
+            color: #3f5a3a;
+        }
+
+        .badge.is-work {
+            border-color: var(--ink);
+            color: var(--ink);
+        }
+
+        .badge.is-muted {
+            color: var(--muted);
+        }
+
+        /* ---------- Форма ---------- */
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-top: 14px;
+        }
+
+        .field:first-of-type {
+            margin-top: 0;
+        }
+
+        .form-label {
+            color: var(--ink-soft);
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .req {
+            color: var(--danger);
+        }
+
+        .input,
+        .select {
+            width: 100%;
+            min-height: 42px;
+            padding: 9px 11px;
+            background: #fff;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius);
+            color: var(--ink);
+            font-family: var(--sans);
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .input:focus,
+        .select:focus {
+            border-color: var(--ink);
+            outline: none;
+        }
+
+        .input.is-invalid {
+            border-color: var(--danger);
+        }
+
+        .field-note {
+            margin: 0;
+            color: var(--muted);
+            font-size: var(--note-size);
+            line-height: 1.45;
+        }
+
+        .field-error {
+            margin: 0;
+            color: var(--danger);
+            font-size: var(--note-size);
+            line-height: 1.45;
+        }
+
+        /* ---------- Таблица ---------- */
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        .table {
+            width: 100%;
+            min-width: 640px;
+            border-collapse: collapse;
+            font-size: var(--table-size);
+        }
+
+        .table th {
+            padding: 10px 8px;
+            border-bottom: 1px solid var(--line-strong);
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--table-head-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-align: left;
+            text-transform: var(--label-transform);
+            white-space: nowrap;
+        }
+
+        .table td {
+            padding: 12px 8px;
+            border-bottom: 1px solid var(--line);
+            color: var(--ink-soft);
+            vertical-align: middle;
+        }
+
+        .table td:first-child {
+            color: var(--ink);
+            font-weight: 500;
+        }
+
+        .table .num {
+            font-family: var(--sans);
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        body[data-type="current"] .table .num {
+            font-family: var(--mono);
+        }
+
+        .order-id {
+            font-family: var(--sans);
+            font-variant-numeric: tabular-nums;
+        }
+
+        body[data-type="current"] .order-id {
+            font-family: var(--mono);
+            font-size: 11px;
+        }
+
+        .table .muted {
+            color: var(--muted);
+        }
+
+        /* ---------- Полоса с цифрами ---------- */
+
+        .number-strip {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            margin-top: 24px;
+            border: 1px solid var(--line);
+            border-right: 0;
+        }
+
+        .number-cell {
+            padding: 16px;
+            border-right: 1px solid var(--line);
+        }
+
+        .number-cell .label {
+            display: block;
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--label-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        .number-cell .value {
+            display: block;
+            margin-top: 7px;
+            font-family: var(--sans);
+            font-size: 20px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            line-height: 1.15;
+        }
+
+        .number-cell .sub {
+            display: block;
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        /* ---------- Мобильная версия ---------- */
+
+        .mobile-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 360px;
+            align-items: center;
+            gap: 48px;
+        }
+
+        .mobile-copy h2 {
+            margin: 0;
+            font-size: clamp(26px, 2.4vw, 34px);
+            font-weight: 600;
+            letter-spacing: -0.035em;
+            line-height: 1.05;
+        }
+
+        .mobile-copy p {
+            max-width: 460px;
+            margin: 14px 0 0;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .mobile-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin: 20px 0 0;
+            padding: 0;
+            list-style: none;
+            color: var(--ink-soft);
+            font-size: 14px;
+        }
+
+        .mobile-list li {
+            display: flex;
+            gap: 8px;
+        }
+
+        .mobile-list li::before {
+            content: "—";
+            color: var(--muted);
+        }
+
+        .phone {
+            width: 360px;
+            background: #fff;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius);
+            overflow: hidden;
+        }
+
+        .phone-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .phone-head .icon-btn {
+            width: 30px;
+            height: 30px;
+        }
+
+        .phone-logo img {
+            width: auto;
+            height: 18px;
+        }
+
+        .phone-body {
+            padding: 16px 14px 18px;
+        }
+
+        .phone-kicker {
+            margin: 0;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .phone h3 {
+            margin: 6px 0 14px;
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            line-height: 1.1;
+        }
+
+        .phone-cat {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 0;
+            border-top: 1px solid var(--line);
+            font-size: 13px;
+        }
+
+        .phone-cat:last-child {
+            border-bottom: 1px solid var(--line);
+        }
+
+        .phone-cat span {
+            color: var(--muted);
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .phone-nav {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            background: #fff;
+            border-top: 1px solid var(--line-strong);
+        }
+
+        .phone-nav a,
+        .phone-nav span {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            padding: 8px 2px 9px;
+            border-top: 2px solid transparent;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .phone-nav .is-active {
+            border-top-color: var(--ink);
+            color: var(--ink);
+        }
+
+        .phone-nav svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        /* ---------- Итоги ---------- */
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 24px;
+        }
+
+        .summary-item {
+            padding-top: 14px;
+            border-top: 1px solid var(--line-strong);
+        }
+
+        .summary-item h3 {
+            margin: 0 0 8px;
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        .summary-item p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        /* ---------- Боковое меню ---------- */
+
+        .drawer-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+            background: rgba(22, 22, 22, 0.28);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 180ms ease;
+        }
+
+        .drawer-backdrop.is-open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .drawer {
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 70;
+            display: flex;
+            flex-direction: column;
+            width: clamp(340px, 32vw, 420px);
+            background: #fff;
+            border-right: 1px solid var(--line-strong);
+            transform: translateX(-100%);
+            transition: transform 180ms ease-out;
+        }
+
+        .drawer.is-open {
+            transform: translateX(0);
+        }
+
+        .drawer-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            min-height: 70px;
+            padding: 0 32px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .drawer-close {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            padding: 0;
+            background: #fff;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius);
+            color: var(--ink-soft);
+            cursor: pointer;
+        }
+
+        .drawer-close:hover {
+            border-color: var(--ink);
+            color: var(--ink);
+        }
+
+        .drawer-body {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 28px 32px 32px;
+        }
+
+        .drawer-label {
+            margin: 0 0 14px;
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--label-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        .drawer-nav {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .drawer-link {
+            display: flex;
+            align-items: center;
+            min-height: 56px;
+            border-top: 1px solid var(--line);
+            color: var(--ink-soft);
+            font-size: clamp(26px, 2.2vw, 32px);
+            font-weight: 500;
+            letter-spacing: -0.04em;
+            line-height: 1.05;
+        }
+
+        .drawer-link:hover {
+            color: var(--ink);
+        }
+
+        .drawer-sub {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 12px 0 14px 14px;
+            border-left: 1px solid var(--line);
+        }
+
+        .drawer-sub a {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .drawer-sub a:hover {
+            color: var(--ink);
+        }
+
+        .drawer-aside {
+            margin-top: auto;
+            padding-top: 24px;
+            border-top: 1px solid var(--line);
+        }
+
+        .drawer-caption {
+            margin: 0;
+            color: var(--muted);
+            font-family: var(--label-font);
+            font-size: var(--meta-size);
+            font-weight: var(--label-weight);
+            letter-spacing: var(--label-spacing);
+            text-transform: var(--label-transform);
+        }
+
+        .drawer-phone {
+            display: inline-block;
+            margin-top: 8px;
+            font-size: 22px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            line-height: 1.2;
+        }
+
+        .drawer-address {
+            max-width: 260px;
+            margin: 8px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .drawer-secondary {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 28px;
+            padding-top: 18px;
+            border-top: 1px solid var(--line);
+            color: var(--ink-soft);
+            font-size: 13px;
+        }
+
+        .drawer-secondary a:hover,
+        .drawer-secondary button:hover {
+            color: var(--ink);
+        }
+
+        .drawer-secondary button {
+            padding: 0;
+            background: none;
+            border: 0;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        body.drawer-open {
+            overflow: hidden;
+        }
+
+        /* ---------- Уведомление ---------- */
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            z-index: 100;
+            padding: 10px 16px;
+            background: var(--ink);
+            border-radius: var(--radius);
+            color: #fff;
+            font-size: 13px;
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, 12px);
+            transition: opacity 150ms ease, transform 150ms ease;
+        }
+
+        .toast.is-visible {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+
+        /* ---------- Вариант B: больше воздуха ---------- */
+
+        body[data-type="b"] .section {
+            padding: 56px 0;
+        }
+
+        body[data-type="b"] .card-body {
+            padding: 22px;
+        }
+
+        body[data-type="b"] .table th {
+            padding: 12px 8px;
+        }
+
+        body[data-type="b"] .table td {
+            padding: 14px 8px;
+        }
+
+        body[data-type="b"] .cat-row {
+            padding: 18px 0;
+        }
+
+        /* ---------- Мобильная нижняя панель ---------- */
+
+        .mobile-bar {
+            display: none;
+        }
+
+        @media (max-width: 720px) {
+            body {
+                padding-bottom: 70px;
+            }
+
+            .mock-hint {
+                align-items: flex-start;
+                line-height: 1.4;
+            }
+
+            .mobile-bar {
+                position: fixed;
+                right: 0;
+                bottom: 0;
+                left: 0;
+                z-index: 35;
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                background: #fff;
+                border-top: 1px solid var(--line-strong);
+            }
+
+            .mobile-bar a {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 3px;
+                padding: 7px 2px 8px;
+                border-top: 2px solid transparent;
+                color: var(--muted);
+                font-size: 12px;
+            }
+
+            .mobile-bar .is-active {
+                border-top-color: var(--ink);
+                color: var(--ink);
+            }
+
+            .mobile-bar svg {
+                width: 18px;
+                height: 18px;
+            }
+
+            .toast {
+                bottom: 82px;
+            }
+        }
+
+        /* ---------- Адаптив ---------- */
+
+        @media (max-width: 900px) {
+            .hero-grid,
+            .showcase-grid,
+            .mobile-grid {
+                grid-template-columns: 1fr;
+                gap: 32px;
+            }
+
+            .hero {
+                padding-top: 40px;
+            }
+
+            .hero h1 {
+                font-size: 40px;
+            }
+
+            .steps,
+            .summary-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .number-strip {
+                grid-template-columns: 1fr;
+                border-right: 1px solid var(--line);
+                border-bottom: 0;
+            }
+
+            .number-cell {
+                border-right: 0;
+                border-bottom: 1px solid var(--line);
+            }
+
+            .number-cell:last-child {
+                border-bottom: 0;
+            }
+
+            .phone {
+                width: 100%;
+                max-width: 380px;
+                margin: 0 auto;
+            }
+        }
+
+        @media (max-width: 720px) {
+            .header-top {
+                grid-template-columns: auto 1fr auto;
+            }
+
+            .catalog-link {
+                display: none;
+            }
+
+            .header-phone {
+                display: none;
+            }
+
+            .drawer {
+                width: 100%;
+                border-right: 0;
+            }
+
+            .drawer-head {
+                padding: 0 20px;
+            }
+
+            .drawer-body {
+                padding: 24px 20px 28px;
+            }
+
+            .cat-row {
+                grid-template-columns: 32px minmax(0, 1fr) auto;
+                gap: 12px;
+            }
+
+            .cat-desc,
+            .cat-arrow {
+                display: none;
+            }
+
+            .cat-name {
+                font-size: 16px;
+            }
+
+            .hero h1 {
+                font-size: 36px;
+            }
+
+            .hero-lead {
+                font-size: 16px;
+            }
+
+            .section {
+                padding: 40px 0;
+            }
+        }
+    </style>
+</head>
+<body data-type="a">
+    <div class="mock-bar">
+        <div class="mock-bar-inner">
+            <div class="mock-brand">
+                <span class="mock-tag">Макет</span>
+                <span class="mock-title">Каталог · меню · типографика</span>
+            </div>
+            <div class="mock-switch" role="group" aria-label="Вариант типографики">
+                <span class="mock-switch-label">Типографика</span>
+                <button type="button" data-type="current" aria-pressed="false">Сейчас</button>
+                <button type="button" data-type="a" class="is-active" aria-pressed="true">A · 12 px</button>
+                <button type="button" data-type="b" aria-pressed="false">B · 13 px</button>
+            </div>
+        </div>
+    </div>
+    <div class="mock-hint">Наведение на гамбургер ничего не открывает — только клик. Закрытие: крестик справа, клик по фону, Esc.</div>
+
+    <header class="site-header">
+        <div class="container header-top">
+            <div class="header-left">
+                <button class="icon-btn" id="menuOpen" type="button" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                        <path d="M4 7h16M4 12h16M4 17h16"></path>
+                    </svg>
+                </button>
+
+                <button class="catalog-link" id="catalogToggle" type="button" aria-expanded="false" aria-controls="catalogPanel">
+                    Каталог
+                    <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 9l6 6 6-6"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <a class="logo" href="#" data-demo-link="Главная" aria-label="СпецТехАренда — на главную">
+                <img src="/static/v2/spectech-logo.svg" alt="СпецТехАренда">
+            </a>
+
+            <div class="header-actions">
+                <a class="icon-btn header-phone" href="tel:+375173887799" aria-label="Позвонить">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                    </svg>
+                </a>
+                <a class="icon-btn" href="#" data-demo-link="Личный кабинет" aria-label="Личный кабинет">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                        <circle cx="12" cy="8" r="3.5"></circle>
+                        <path d="M4.5 20.5c0-3.8 3.4-6.5 7.5-6.5s7.5 2.7 7.5 6.5"></path>
+                    </svg>
+                </a>
+                <a class="icon-btn cart-link" href="#" data-demo-link="Корзина" aria-label="Корзина, 2 позиции">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                        <path d="M3.5 4.5h2l2 10.5h10.2l2-8H6"></path>
+                        <circle cx="9.5" cy="19" r="1.1"></circle>
+                        <circle cx="17.5" cy="19" r="1.1"></circle>
+                    </svg>
+                    <span class="cart-badge">2</span>
+                </a>
+            </div>
+        </div>
+
+        <div class="catalog-panel" id="catalogPanel" hidden>
+            <div class="catalog-panel-head">
+                <span class="catalog-panel-title">Каталог техники</span>
+                <a class="catalog-panel-all" href="#catalog-demo" data-panel-close>Весь каталог →</a>
+            </div>
+            <a class="catalog-item" href="#" data-demo-link="Экскаваторы">
+                <span class="catalog-item-name">Экскаваторы</span>
+                <span class="catalog-item-count">12 моделей</span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="catalog-item" href="#" data-demo-link="Автокраны">
+                <span class="catalog-item-name">Автокраны</span>
+                <span class="catalog-item-count">8 моделей</span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="catalog-item" href="#" data-demo-link="Погрузчики">
+                <span class="catalog-item-name">Погрузчики</span>
+                <span class="catalog-item-count">6 моделей</span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="catalog-item" href="#" data-demo-link="Автовышки">
+                <span class="catalog-item-name">Автовышки</span>
+                <span class="catalog-item-count">5 моделей</span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="catalog-item" href="#" data-demo-link="Манипуляторы">
+                <span class="catalog-item-name">Манипуляторы</span>
+                <span class="catalog-item-count">4 модели</span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <div class="catalog-panel-foot">
+                <a href="#catalog-demo" data-panel-close>Смотреть все категории →</a>
+            </div>
+        </div>
+    </header>
+
+    <div class="catalog-backdrop" id="catalogBackdrop" aria-hidden="true"></div>
+
+    <main>
+        <section class="hero">
+            <div class="container hero-grid">
+                <div class="hero-copy">
+                    <p class="eyebrow">Аренда спецтехники · Минск и область</p>
+                    <h1>Аренда спецтехники с оператором</h1>
+                    <p class="hero-lead">Экскаваторы, автокраны, погрузчики, автовышки и манипуляторы. Подача по Минску и области, документы для юрлиц.</p>
+                    <div class="hero-actions">
+                        <a class="btn btn-yellow" href="#catalog-demo">Смотреть каталог</a>
+                        <a class="btn btn-outline" href="#how">Как арендовать</a>
+                    </div>
+                </div>
+
+                <aside class="hero-card">
+                    <a class="hero-card-media" href="#catalog-demo" aria-label="Гусеничный экскаватор Caterpillar CAT 320 GC">
+                        <img src="/static/v2/img/hero-excavator.jpg" alt="Гусеничный экскаватор Caterpillar CAT 320 GC" width="1200" height="800" fetchpriority="high">
+                    </a>
+                    <div class="hero-card-body">
+                        <div class="meta">
+                            <span>Экскаваторы</span>
+                            <span>2021</span>
+                            <span>20 т</span>
+                        </div>
+                        <h2>Гусеничный экскаватор Caterpillar CAT 320 GC</h2>
+                        <p class="hero-card-specs">CAT C4.4 · ковш 1,0 м³ · глубина копания 6,7 м</p>
+                        <div class="hero-card-foot">
+                            <div class="price">
+                                <strong>95 BYN</strong>
+                                <span class="price-label">за смену</span>
+                            </div>
+                            <a class="arrow-link" href="#catalog-demo">Выбрать даты →</a>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+
+        <section class="section" id="catalog-demo">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <p class="eyebrow">Каталог</p>
+                        <h2>Пять категорий техники</h2>
+                    </div>
+                    <a class="arrow-link" href="#" data-demo-link="Весь каталог">Смотреть весь каталог →</a>
+                </div>
+
+                <div class="cat-list">
+                    <a class="cat-row" href="#" data-demo-link="Экскаваторы">
+                        <span class="cat-num">01</span>
+                        <span class="cat-name">Экскаваторы</span>
+                        <span class="cat-desc">Гусеничные и колёсные, с оператором</span>
+                        <span class="cat-count">12 моделей</span>
+                        <span class="cat-arrow" aria-hidden="true">→</span>
+                    </a>
+                    <a class="cat-row" href="#" data-demo-link="Автокраны">
+                        <span class="cat-num">02</span>
+                        <span class="cat-name">Автокраны</span>
+                        <span class="cat-desc">Для монтажа и подъёма грузов</span>
+                        <span class="cat-count">8 моделей</span>
+                        <span class="cat-arrow" aria-hidden="true">→</span>
+                    </a>
+                    <a class="cat-row" href="#" data-demo-link="Погрузчики">
+                        <span class="cat-num">03</span>
+                        <span class="cat-name">Погрузчики</span>
+                        <span class="cat-desc">Фронтальные и телескопические</span>
+                        <span class="cat-count">6 моделей</span>
+                        <span class="cat-arrow" aria-hidden="true">→</span>
+                    </a>
+                    <a class="cat-row" href="#" data-demo-link="Автовышки">
+                        <span class="cat-num">04</span>
+                        <span class="cat-name">Автовышки</span>
+                        <span class="cat-desc">Работы на высоте до 45 метров</span>
+                        <span class="cat-count">5 моделей</span>
+                        <span class="cat-arrow" aria-hidden="true">→</span>
+                    </a>
+                    <a class="cat-row" href="#" data-demo-link="Манипуляторы">
+                        <span class="cat-num">05</span>
+                        <span class="cat-name">Манипуляторы</span>
+                        <span class="cat-desc">Доставка и разгрузка на объекте</span>
+                        <span class="cat-count">4 модели</span>
+                        <span class="cat-arrow" aria-hidden="true">→</span>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="how">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <p class="eyebrow">Как арендовать</p>
+                        <h2>Три шага до машины на объекте</h2>
+                    </div>
+                    <p class="section-note">Работаем по договору. Для юрлиц — счёт с НДС 20% и закрывающие документы.</p>
+                </div>
+
+                <div class="steps">
+                    <div class="step">
+                        <span class="step-num">01</span>
+                        <h3>Выберите машину</h3>
+                        <p>Откройте карточку, укажите даты и объект. Проверим занятость.</p>
+                    </div>
+                    <div class="step">
+                        <span class="step-num">02</span>
+                        <h3>Подтвердите заказ</h3>
+                        <p>Согласуем смену, оператора и доставку. Подготовим документы.</p>
+                    </div>
+                    <div class="step">
+                        <span class="step-num">03</span>
+                        <h3>Получите на объекте</h3>
+                        <p>Привезём технику, подпишем акт и передадим контакты машиниста.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="typography">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <p class="eyebrow">Типографика</p>
+                        <h2>Один шрифт, минимум 12 px</h2>
+                    </div>
+                    <p class="section-note">Переключите вариант в верхней панели. «Сейчас» оставлен только для сравнения: IBM Plex Mono, 8–10 px, КАПС.</p>
+                </div>
+
+                <nav class="breadcrumbs" aria-label="Хлебные крошки">
+                    <a href="#">Главная</a>
+                    <span class="sep" aria-hidden="true">/</span>
+                    <a href="#">Каталог</a>
+                    <span class="sep" aria-hidden="true">/</span>
+                    <a href="#">Экскаваторы</a>
+                    <span class="sep" aria-hidden="true">/</span>
+                    <span class="current" aria-current="page">Гусеничный экскаватор Caterpillar CAT 320 GC</span>
+                </nav>
+
+                <div class="showcase-grid">
+                    <article class="card equipment-demo">
+                        <div class="card-media">
+                            <img src="/static/v2/img/hero-excavator.jpg" alt="Гусеничный экскаватор Caterpillar CAT 320 GC" width="1200" height="800" loading="lazy">
+                        </div>
+                        <div class="card-body">
+                            <div class="card-head">
+                                <span class="badge is-ok">Доступен</span>
+                                <div class="meta">
+                                    <span>Экскаваторы</span>
+                                    <span>2021</span>
+                                    <span>20 т</span>
+                                </div>
+                            </div>
+                            <h4>Гусеничный экскаватор Caterpillar CAT 320 GC</h4>
+                            <p class="specs">CAT C4.4 · ковш 1,0 м³ · глубина копания 6,7 м</p>
+                            <div class="price-row">
+                                <div>
+                                    <div class="price">
+                                        <strong>95 BYN</strong>
+                                        <span class="price-label">за смену</span>
+                                    </div>
+                                    <div class="price-secondary">или <strong>12 BYN</strong> за час</div>
+                                </div>
+                                <button class="btn btn-outline" type="button" data-demo-link="Выбор дат">Выбрать даты</button>
+                            </div>
+                        </div>
+                    </article>
+
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="card-head">
+                                <h3>Заявка на почасовку</h3>
+                                <span class="badge is-work">Черновик</span>
+                            </div>
+
+                            <div class="field">
+                                <label class="form-label" for="demoDate">Дата работы <span class="req">*</span></label>
+                                <input class="input" id="demoDate" type="text" value="07.11.2026">
+                            </div>
+
+                            <div class="field">
+                                <label class="form-label" for="demoTime">Время начала <span class="req">*</span></label>
+                                <select class="select" id="demoTime">
+                                    <option>08:00</option>
+                                    <option>09:00</option>
+                                    <option selected>10:00</option>
+                                    <option>11:00</option>
+                                </select>
+                                <p class="field-note">Почасовка — от 2 до 12 часов в пределах одного дня, с 08:00 до 20:00.</p>
+                            </div>
+
+                            <div class="field">
+                                <label class="form-label" for="demoHours">Количество часов <span class="req">*</span></label>
+                                <select class="select" id="demoHours">
+                                    <option>2 ч</option>
+                                    <option>3 ч</option>
+                                    <option selected>4 ч</option>
+                                    <option>5 ч</option>
+                                </select>
+                            </div>
+
+                            <div class="field">
+                                <label class="form-label" for="demoPhone">Телефон <span class="req">*</span></label>
+                                <input class="input is-invalid" id="demoPhone" type="text" value="+375 29 123-45-67" aria-invalid="true">
+                                <p class="field-error">Время начала уже прошло — выберите другое.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top:24px;">
+                    <div class="card-body">
+                        <div class="card-head">
+                            <h3>Последние заявки</h3>
+                            <a class="arrow-link" href="#" data-demo-link="Все заявки">Все заявки →</a>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Заявка</th>
+                                        <th>Дата</th>
+                                        <th>Техника</th>
+                                        <th class="num">Сумма</th>
+                                        <th>Статус</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><span class="order-id">ORD-2026-0148</span></td>
+                                        <td>06.11.2026</td>
+                                        <td>Гусеничный экскаватор Caterpillar CAT 320 GC</td>
+                                        <td class="num">1 240,00 BYN</td>
+                                        <td><span class="badge is-work">В работе</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="order-id">ORD-2026-0147</span></td>
+                                        <td>05.11.2026</td>
+                                        <td>Автокран Ивановец 25 т</td>
+                                        <td class="num">860,00 BYN</td>
+                                        <td><span class="badge is-ok">Подтверждена</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="order-id">ORD-2026-0146</span></td>
+                                        <td>03.11.2026</td>
+                                        <td>Погрузчик JCB 3CX</td>
+                                        <td class="num">640,00 BYN</td>
+                                        <td><span class="badge is-muted">Завершена</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="number-strip">
+                    <div class="number-cell">
+                        <span class="label">Ближайшая смена</span>
+                        <span class="value">07.11.2026</span>
+                        <span class="sub">08:00–12:00 · Caterpillar CAT 320 GC</span>
+                    </div>
+                    <div class="number-cell">
+                        <span class="label">Стоимость</span>
+                        <span class="value">640,00 BYN</span>
+                        <span class="sub">4 часа · без НДС</span>
+                    </div>
+                    <div class="number-cell">
+                        <span class="label">Номер заявки</span>
+                        <span class="value">ORD-2026-0148</span>
+                        <span class="sub">Создана 05.11.2026</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="mobile">
+            <div class="container mobile-grid">
+                <div class="mobile-copy">
+                    <p class="eyebrow">Мобильная версия</p>
+                    <h2>Каталог всегда под рукой</h2>
+                    <p>На телефоне каталог вынесен в нижнюю панель. Он виден на каждой странице и не требует открывать меню.</p>
+                    <ul class="mobile-list">
+                        <li>«Главная», «Каталог», «Корзина», «Кабинет» — четыре постоянных раздела.</li>
+                        <li>Активный раздел выделен тонкой линией сверху, без заливок и «пилюль».</li>
+                        <li>Гамбургер остаётся для остальных страниц и открывается только по клику.</li>
+                    </ul>
+                </div>
+
+                <div class="phone" aria-hidden="true">
+                    <div class="phone-head">
+                        <span class="icon-btn">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                                <path d="M4 7h16M4 12h16M4 17h16"></path>
+                            </svg>
+                        </span>
+                        <span class="phone-logo">
+                            <img src="/static/v2/spectech-logo.svg" alt="">
+                        </span>
+                        <span class="icon-btn cart-link">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                                <path d="M3.5 4.5h2l2 10.5h10.2l2-8H6"></path>
+                                <circle cx="9.5" cy="19" r="1.1"></circle>
+                                <circle cx="17.5" cy="19" r="1.1"></circle>
+                            </svg>
+                            <span class="cart-badge">2</span>
+                        </span>
+                    </div>
+
+                    <div class="phone-body">
+                        <p class="phone-kicker">Каталог</p>
+                        <h3>Пять категорий техники</h3>
+                        <div class="phone-cat"><span>Экскаваторы</span><span>12</span></div>
+                        <div class="phone-cat"><span>Автокраны</span><span>8</span></div>
+                        <div class="phone-cat"><span>Погрузчики</span><span>6</span></div>
+                        <div class="phone-cat"><span>Автовышки</span><span>5</span></div>
+                        <div class="phone-cat"><span>Манипуляторы</span><span>4</span></div>
+                    </div>
+
+                    <nav class="phone-nav">
+                        <span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 11l9-8 9 8"></path>
+                                <path d="M5 10v10h14V10"></path>
+                            </svg>
+                            Главная
+                        </span>
+                        <span class="is-active">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3.5" y="3.5" width="7" height="7"></rect>
+                                <rect x="13.5" y="3.5" width="7" height="7"></rect>
+                                <rect x="3.5" y="13.5" width="7" height="7"></rect>
+                                <rect x="13.5" y="13.5" width="7" height="7"></rect>
+                            </svg>
+                            Каталог
+                        </span>
+                        <span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                                <path d="M3.5 4.5h2l2 10.5h10.2l2-8H6"></path>
+                                <circle cx="9.5" cy="19" r="1.1"></circle>
+                                <circle cx="17.5" cy="19" r="1.1"></circle>
+                            </svg>
+                            Корзина
+                        </span>
+                        <span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                                <circle cx="12" cy="8" r="3.5"></circle>
+                                <path d="M4.5 20.5c0-3.8 3.4-6.5 7.5-6.5s7.5 2.7 7.5 6.5"></path>
+                            </svg>
+                            Кабинет
+                        </span>
+                    </nav>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="summary">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <p class="eyebrow">Итог</p>
+                        <h2>Что предлагается</h2>
+                    </div>
+                    <p class="section-note">Это макет, а не рабочая версия сайта. После выбора варианта перенесу решения в проект.</p>
+                </div>
+
+                <div class="summary-grid">
+                    <div class="summary-item">
+                        <h3>Меню</h3>
+                        <p>Наведение на гамбургер больше ничего не открывает. Меню открывается по клику, закрывается крестиком справа, кликом по фону и Escape. Крестик увеличен примерно на 10%.</p>
+                    </div>
+                    <div class="summary-item">
+                        <h3>Каталог</h3>
+                        <p>Ссылка «Каталог» в шапке, выпадающий список из пяти категорий по клику, жёлтая кнопка в hero и нижняя панель на телефоне.</p>
+                    </div>
+                    <div class="summary-item">
+                        <h3>Типографика</h3>
+                        <p>Только Golos Text, минимум 12 px, обычный регистр вместо КАПСА, табличные цифры для цен и дат. Основной текст остаётся 15 px.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
+
+    <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true" inert>
+        <div class="drawer-head">
+            <a class="logo" href="#" data-demo-link="Главная" aria-label="СпецТехАренда — на главную">
+                <img src="/static/v2/spectech-logo.svg" alt="СпецТехАренда">
+            </a>
+            <button class="drawer-close" id="menuClose" type="button" aria-label="Закрыть меню" title="Закрыть меню">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="drawer-body">
+            <p class="drawer-label" id="drawerTitle">Меню</p>
+
+            <nav class="drawer-nav" aria-label="Основная навигация">
+                <a class="drawer-link" href="#" data-demo-link="Каталог">Каталог</a>
+                <div class="drawer-sub">
+                    <a href="#" data-demo-link="Экскаваторы">Экскаваторы</a>
+                    <a href="#" data-demo-link="Автокраны">Автокраны</a>
+                    <a href="#" data-demo-link="Погрузчики">Погрузчики</a>
+                    <a href="#" data-demo-link="Автовышки">Автовышки</a>
+                    <a href="#" data-demo-link="Манипуляторы">Манипуляторы</a>
+                </div>
+                <a class="drawer-link" href="#" data-demo-link="Популярное">Популярное</a>
+                <a class="drawer-link" href="#" data-demo-link="О компании">О компании</a>
+                <a class="drawer-link" href="#" data-demo-link="Аренда">Аренда</a>
+                <a class="drawer-link" href="#" data-demo-link="Контакты">Контакты</a>
+            </nav>
+
+            <div class="drawer-aside">
+                <p class="drawer-caption">Диспетчер</p>
+                <a class="drawer-phone" href="tel:+375173887799">+375 (17) 388-77-99</a>
+                <p class="drawer-address">Минск, Колядичи / Шабаны<br>Подача по Минску и области</p>
+
+                <div class="drawer-secondary">
+                    <a href="#" data-demo-link="Личный кабинет">Личный кабинет</a>
+                    <a href="#" data-demo-link="Корзина">Корзина</a>
+                    <button type="button" data-demo-link="Выход">Выйти</button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <nav class="mobile-bar" aria-label="Основные разделы">
+        <a href="#" data-demo-link="Главная" data-mobile-link>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 11l9-8 9 8"></path>
+                <path d="M5 10v10h14V10"></path>
+            </svg>
+            Главная
+        </a>
+        <a class="is-active" href="#" data-demo-link="Каталог" data-mobile-link>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3.5" y="3.5" width="7" height="7"></rect>
+                <rect x="13.5" y="3.5" width="7" height="7"></rect>
+                <rect x="3.5" y="13.5" width="7" height="7"></rect>
+                <rect x="13.5" y="13.5" width="7" height="7"></rect>
+            </svg>
+            Каталог
+        </a>
+        <a href="#" data-demo-link="Корзина" data-mobile-link>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <path d="M3.5 4.5h2l2 10.5h10.2l2-8H6"></path>
+                <circle cx="9.5" cy="19" r="1.1"></circle>
+                <circle cx="17.5" cy="19" r="1.1"></circle>
+            </svg>
+            Корзина
+        </a>
+        <a href="#" data-demo-link="Кабинет" data-mobile-link>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.5"></circle>
+                <path d="M4.5 20.5c0-3.8 3.4-6.5 7.5-6.5s7.5 2.7 7.5 6.5"></path>
+            </svg>
+            Кабинет
+        </a>
+    </nav>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        (function () {
+            /* ---------- Переключатель типографики ---------- */
+            const typeButtons = Array.from(document.querySelectorAll('.mock-switch [data-type]'));
+
+            function setType(type) {
+                document.body.dataset.type = type;
+                typeButtons.forEach(function (button) {
+                    const active = button.dataset.type === type;
+                    button.classList.toggle('is-active', active);
+                    button.setAttribute('aria-pressed', String(active));
+                });
+            }
+
+            typeButtons.forEach(function (button) {
+                button.addEventListener('click', function () {
+                    setType(button.dataset.type);
+                });
+            });
+
+            /* ---------- Выпадающий каталог ---------- */
+            const catalogToggle = document.getElementById('catalogToggle');
+            const catalogPanel = document.getElementById('catalogPanel');
+            const catalogBackdrop = document.getElementById('catalogBackdrop');
+
+            function setCatalog(open) {
+                catalogPanel.hidden = !open;
+                catalogToggle.classList.toggle('is-open', open);
+                catalogToggle.setAttribute('aria-expanded', String(open));
+                catalogBackdrop.classList.toggle('is-open', open);
+                catalogBackdrop.setAttribute('aria-hidden', String(!open));
+            }
+
+            catalogToggle.addEventListener('click', function (event) {
+                event.stopPropagation();
+                setCatalog(catalogPanel.hidden);
+            });
+
+            document.addEventListener('click', function (event) {
+                if (catalogPanel.hidden) {
+                    return;
+                }
+                if (event.target.closest('#catalogPanel') || event.target.closest('#catalogToggle')) {
+                    return;
+                }
+                setCatalog(false);
+            });
+
+            document.querySelectorAll('[data-panel-close]').forEach(function (link) {
+                link.addEventListener('click', function () {
+                    setCatalog(false);
+                });
+            });
+
+            /* ---------- Боковое меню ---------- */
+            const drawer = document.getElementById('drawer');
+            const backdrop = document.getElementById('drawerBackdrop');
+            const menuOpen = document.getElementById('menuOpen');
+            const menuClose = document.getElementById('menuClose');
+            let lastFocus = null;
+
+            function openMenu() {
+                setCatalog(false);
+                lastFocus = document.activeElement && document.activeElement !== document.body
+                    ? document.activeElement
+                    : menuOpen;
+                drawer.classList.add('is-open');
+                backdrop.classList.add('is-open');
+                drawer.removeAttribute('inert');
+                drawer.setAttribute('aria-hidden', 'false');
+                menuOpen.setAttribute('aria-expanded', 'true');
+                document.body.classList.add('drawer-open');
+                menuClose.focus({ preventScroll: true });
+            }
+
+            function closeMenu() {
+                if (!drawer.classList.contains('is-open')) {
+                    return;
+                }
+                drawer.classList.remove('is-open');
+                backdrop.classList.remove('is-open');
+                drawer.setAttribute('inert', '');
+                drawer.setAttribute('aria-hidden', 'true');
+                menuOpen.setAttribute('aria-expanded', 'false');
+                document.body.classList.remove('drawer-open');
+                if (lastFocus) {
+                    lastFocus.focus({ preventScroll: true });
+                }
+            }
+
+            menuOpen.addEventListener('click', openMenu);
+            menuClose.addEventListener('click', closeMenu);
+            backdrop.addEventListener('click', closeMenu);
+
+            drawer.addEventListener('keydown', function (event) {
+                if (event.key !== 'Tab') {
+                    return;
+                }
+                const focusable = Array.from(drawer.querySelectorAll('a[href], button:not([disabled])'));
+                if (!focusable.length) {
+                    return;
+                }
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first.focus();
+                }
+            });
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key !== 'Escape') {
+                    return;
+                }
+                if (drawer.classList.contains('is-open')) {
+                    closeMenu();
+                } else if (!catalogPanel.hidden) {
+                    setCatalog(false);
+                }
+            });
+
+            /* ---------- Демо-переходы и уведомления ---------- */
+            let toastTimer = 0;
+            const toast = document.getElementById('toast');
+
+            function showToast(message) {
+                toast.textContent = message;
+                toast.classList.add('is-visible');
+                window.clearTimeout(toastTimer);
+                toastTimer = window.setTimeout(function () {
+                    toast.classList.remove('is-visible');
+                }, 2200);
+            }
+
+            document.querySelectorAll('[data-demo-link]').forEach(function (link) {
+                link.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    const label = link.dataset.demoLink || 'Раздел';
+                    setCatalog(false);
+                    closeMenu();
+                    if (link.hasAttribute('data-mobile-link')) {
+                        document.querySelectorAll('[data-mobile-link]').forEach(function (item) {
+                            item.classList.toggle('is-active', item === link);
+                        });
+                    }
+                    showToast('Переход: ' + label);
+                });
+            });
+        })();
+    </script>
+
+</body>
+</html>

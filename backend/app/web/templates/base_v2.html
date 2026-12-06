@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="description" content="{% block meta_description %}Аренда экскаваторов, автокранов, погрузчиков, автовышек и манипуляторов в Минске и Минской области. С оператором, доставкой и документами для юрлиц.{% endblock %}">
+    <title>{% block title %}СпецТехАренда — аренда спецтехники в Минске и области{% endblock %}</title>
+    <link rel="icon" href="/static/v2/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/v2/v2.css?v=20261108d">
+    {% block styles %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    <a class="skip-link" href="#main">Перейти к содержанию</a>
+
+    <header class="site-header">
+        <div class="container header-top">
+            <div class="header-left">
+                <button class="icon-btn menu-toggle" type="button" data-menu-open aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-dialog">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                        <path d="M4 7h16M4 12h16M4 17h16"></path>
+                    </svg>
+                </button>
+
+                <button class="catalog-link" type="button" data-catalog-toggle aria-expanded="false" aria-controls="catalog-panel">
+                    Каталог
+                    <svg class="catalog-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 9l6 6 6-6"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <a class="logo" href="/" aria-label="СпецТехАренда — на главную">
+                <img src="/static/v2/spectech-logo.svg" alt="СпецТехАренда">
+            </a>
+
+            <div class="header-actions">
+                <button class="icon-btn" type="button" data-phone-open aria-label="Показать телефон" aria-haspopup="dialog">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                    </svg>
+                </button>
+                <a class="icon-btn" href="{% if active_page == 'admin' %}/admin{% elif active_page == 'cabinet' %}/cabinet{% else %}/login{% endif %}" data-account-link aria-label="Личный кабинет">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                        <circle cx="12" cy="8" r="3.5"></circle>
+                        <path d="M4.5 20.5c0-3.8 3.4-6.5 7.5-6.5s7.5 2.7 7.5 6.5"></path>
+                    </svg>
+                </a>
+                <a class="icon-btn cart-link" href="/cart" aria-label="Корзина">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                        <path d="M3.5 4.5h2l2 10.5h10.2l2-8H6"></path>
+                        <circle cx="9.5" cy="19" r="1.1"></circle>
+                        <circle cx="17.5" cy="19" r="1.1"></circle>
+                    </svg>
+                    <span class="cart-badge" data-cart-count>0</span>
+                </a>
+            </div>
+        </div>
+
+        <div class="catalog-panel" id="catalog-panel" hidden>
+            <div class="catalog-panel-head">
+                <span class="catalog-panel-title">Каталог техники</span>
+                <a class="catalog-panel-all" href="/catalog" data-catalog-close>Весь каталог →</a>
+            </div>
+
+            <a class="catalog-item" href="/catalog?cat=excavators">
+                <span class="catalog-item-name">Экскаваторы</span>
+                <span class="catalog-item-count" data-catalog-count="excavators"></span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="catalog-item" href="/catalog?cat=truck-cranes">
+                <span class="catalog-item-name">Автокраны</span>
+                <span class="catalog-item-count" data-catalog-count="truck-cranes"></span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="catalog-item" href="/catalog?cat=wheel-loaders">
+                <span class="catalog-item-name">Погрузчики</span>
+                <span class="catalog-item-count" data-catalog-count="wheel-loaders"></span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="catalog-item" href="/catalog?cat=aerial-platforms">
+                <span class="catalog-item-name">Автовышки</span>
+                <span class="catalog-item-count" data-catalog-count="aerial-platforms"></span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="catalog-item" href="/catalog?cat=manipulators">
+                <span class="catalog-item-name">Манипуляторы</span>
+                <span class="catalog-item-count" data-catalog-count="manipulators"></span>
+                <span class="catalog-item-arrow" aria-hidden="true">→</span>
+            </a>
+
+            <div class="catalog-panel-foot">
+                <a href="/catalog" data-catalog-close>Смотреть все категории →</a>
+            </div>
+        </div>
+    </header>
+
+    <div class="catalog-backdrop" id="catalog-backdrop" aria-hidden="true" hidden></div>
+
+    <main id="main">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer id="contacts" class="footer">
+        <div class="container">
+            <div class="footer-top">
+                <div class="footer-brand">
+                    <img src="/static/v2/spectech-logo.svg" alt="СпецТехАренда">
+                    <p>Аренда строительной и специальной техники в Минске и Минской области. С оператором, доставкой и документами.</p>
+                </div>
+
+                <div class="footer-col">
+                    <h3>Каталог</h3>
+                    <a href="/catalog?cat=excavators">Экскаваторы</a>
+                    <a href="/catalog?cat=truck-cranes">Автокраны</a>
+                    <a href="/catalog?cat=wheel-loaders">Погрузчики</a>
+                    <a href="/catalog?cat=aerial-platforms">Автовышки</a>
+                    <a href="/catalog?cat=manipulators">Манипуляторы</a>
+                </div>
+
+                <div class="footer-col">
+                    <h3>Компания</h3>
+                    <a href="/#about">О компании</a>
+                    <a href="/#how">Как арендовать</a>
+                    <a href="/cabinet" data-account-label>Личный кабинет</a>
+                    <a href="/cart">Корзина</a>
+                </div>
+
+                <div class="footer-col">
+                    <h3>Контакты</h3>
+                    <a href="tel:+375173887799">+375 (17) 388-77-99</a>
+                    <p>г. Минск, Колядичи / Шабаны</p>
+                    <p>Подача на объекты по Минску и области</p>
+                </div>
+            </div>
+
+            <div class="footer-bottom">
+                <span>© 2026 ООО «СпецТехАренда»</span>
+                <div class="footer-bottom-links">
+                    <a href="/admin">Диспетчерская</a>
+                    <a href="/legal#terms">Договор аренды</a>
+                    <a href="/legal#privacy">Политика конфиденциальности</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <nav class="mobile-bar" aria-label="Основные разделы">
+        <a href="/"{% if active_page == 'home' %} class="is-active" aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 11l9-8 9 8"></path>
+                <path d="M5 10v10h14V10"></path>
+            </svg>
+            Главная
+        </a>
+        <a href="/catalog"{% if active_page in ('catalog', 'equipment') %} class="is-active" aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3.5" y="3.5" width="7" height="7"></rect>
+                <rect x="13.5" y="3.5" width="7" height="7"></rect>
+                <rect x="3.5" y="13.5" width="7" height="7"></rect>
+                <rect x="13.5" y="13.5" width="7" height="7"></rect>
+            </svg>
+            Каталог
+        </a>
+        <a class="cart-link{% if active_page in ('cart', 'checkout') %} is-active{% endif %}" href="/cart"{% if active_page in ('cart', 'checkout') %} aria-current="page"{% endif %}>
+            <span class="mobile-bar-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M3.5 4.5h2l2 10.5h10.2l2-8H6"></path>
+                    <circle cx="9.5" cy="19" r="1.1"></circle>
+                    <circle cx="17.5" cy="19" r="1.1"></circle>
+                </svg>
+                <span class="mobile-bar-count" data-cart-count>0</span>
+            </span>
+            Корзина
+        </a>
+        <a href="{% if active_page == 'admin' %}/admin{% elif active_page == 'cabinet' %}/cabinet{% else %}/login{% endif %}" data-account-link{% if active_page in ('cabinet', 'admin') %} class="is-active" aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.5"></circle>
+                <path d="M4.5 20.5c0-3.8 3.4-6.5 7.5-6.5s7.5 2.7 7.5 6.5"></path>
+            </svg>
+            Кабинет
+        </a>
+    </nav>
+
+    <dialog class="menu-dialog" id="menu-dialog" aria-labelledby="menu-title">
+        <div class="menu-shell">
+            <div class="container menu-head">
+                <form method="dialog">
+                    <button class="icon-btn menu-close" aria-label="Закрыть меню">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                            <path d="M6 6l12 12M18 6L6 18"></path>
+                        </svg>
+                    </button>
+                </form>
+
+                <a class="logo menu-logo" href="/" data-menu-close aria-label="СпецТехАренда — на главную">
+                    <img src="/static/v2/spectech-logo.svg" alt="СпецТехАренда">
+                </a>
+
+                <span class="menu-head-space" aria-hidden="true"></span>
+            </div>
+
+            <div class="container menu-body">
+                <div class="menu-main">
+                    <p class="menu-label" id="menu-title">Меню</p>
+                    <nav class="menu-nav" aria-label="Основная навигация">
+                        <a class="menu-link{% if active_page in ('catalog', 'equipment') %} is-active{% endif %}" href="/catalog"{% if active_page in ('catalog', 'equipment') %} aria-current="page"{% endif %}>Каталог</a>
+                        <div class="menu-sub" aria-label="Категории каталога">
+                            <a href="/catalog?cat=excavators">Экскаваторы</a>
+                            <a href="/catalog?cat=truck-cranes">Автокраны</a>
+                            <a href="/catalog?cat=wheel-loaders">Погрузчики</a>
+                            <a href="/catalog?cat=aerial-platforms">Автовышки</a>
+                            <a href="/catalog?cat=manipulators">Манипуляторы</a>
+                        </div>
+                        <a class="menu-link" href="/#popular">Популярное</a>
+                        <a class="menu-link" href="/#about">О компании</a>
+                        <a class="menu-link{% if active_page in ('cart', 'checkout') %} is-active{% endif %}" href="/cart"{% if active_page in ('cart', 'checkout') %} aria-current="page"{% endif %}>Аренда</a>
+                        <a class="menu-link" href="/#contacts">Контакты</a>
+                    </nav>
+                </div>
+
+                <aside class="menu-aside" aria-label="Контакты и аккаунт">
+                    <p class="menu-caption">Диспетчер</p>
+                    <a class="menu-phone" href="tel:+375173887799">+375 (17) 388-77-99</a>
+                    <p class="menu-address">Минск, Колядичи / Шабаны<br>Подача по Минску и области</p>
+
+                    <div class="menu-secondary">
+                        <a href="/cabinet" data-account-label>Личный кабинет</a>
+                        <a href="/cart">Корзина</a>
+                        <button type="button" class="menu-logout hidden" data-auth-visible data-menu-close onclick="logout()">Выйти</button>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </dialog>
+
+    <dialog class="phone-dialog" id="phone-dialog" aria-labelledby="phone-dialog-title" aria-describedby="phone-dialog-note">
+        <div class="phone-dialog-inner">
+            <form method="dialog">
+                <button class="phone-dialog-close" aria-label="Закрыть">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6L6 18"></path>
+                    </svg>
+                </button>
+            </form>
+
+            <p class="phone-dialog-label">Диспетчер</p>
+            <h2 class="phone-dialog-number" id="phone-dialog-title">+375 (17) 388-77-99</h2>
+            <p class="phone-dialog-note" id="phone-dialog-note">Минск и Минская область</p>
+            <a class="btn btn-dark phone-dialog-call" href="tel:+375173887799">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                </svg>
+                Позвонить
+            </a>
+        </div>
+    </dialog>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+    <script src="/static/v2/v2.js?v=20261116a"></script>
+    <script src="/static/v2/datepicker.js?v=20261105c"></script>
+    <script src="/static/v2/forms.js?v=20261112a"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

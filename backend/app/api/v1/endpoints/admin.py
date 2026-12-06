@@ -1,11 +1,12 @@
 from datetime import date, datetime, timedelta
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_db, require_staff
+from app.core.db import use_row_lock
 from app.models.category import Category
 from app.models.equipment import Equipment, EquipmentStatus
 from app.models.invoice import Invoice, InvoiceStatus
@@ -22,7 +23,7 @@ from app.schemas.equipment import EquipmentResponse
 router = APIRouter()
 
 
-@router.get("/dashboard-stats", response_model=DashboardStatsResponse, summary="Сводная статистика диспетчера и KPI автопарка (Yandex Fleet)")
+@router.get("/dashboard-stats", response_model=DashboardStatsResponse, summary="Сводная статистика диспетчера и KPI автопарка")
 async def get_dashboard_stats(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff)
@@ -34,29 +35,35 @@ async def get_dashboard_stats(
     - Финансовая сводка (выручка в Альфа-Банке, дебиторская задолженность, объем контрактов)
     Доступно сотрудникам (ADMIN, MANAGER).
     """
-    # 1. Парк техники
+    # 1. Парк техники (считаем единицы, а не только карточки моделей)
     total_eq_res = await db.execute(
-        select(func.count(Equipment.id)).where(Equipment.status != EquipmentStatus.ARCHIVED)
+        select(func.coalesce(func.sum(Equipment.units_count), 0)).where(
+            Equipment.status != EquipmentStatus.ARCHIVED
+        )
     )
-    total_equipment = total_eq_res.scalar_one() or 0
+    total_equipment = int(total_eq_res.scalar_one() or 0)
 
     avail_eq_res = await db.execute(
-        select(func.count(Equipment.id)).where(Equipment.status == EquipmentStatus.AVAILABLE)
+        select(func.coalesce(func.sum(Equipment.units_count), 0)).where(
+            Equipment.status == EquipmentStatus.AVAILABLE
+        )
     )
-    available_equipment = avail_eq_res.scalar_one() or 0
+    available_equipment = int(avail_eq_res.scalar_one() or 0)
 
     maint_eq_res = await db.execute(
-        select(func.count(Equipment.id)).where(Equipment.status == EquipmentStatus.MAINTENANCE)
+        select(func.coalesce(func.sum(Equipment.units_count), 0)).where(
+            Equipment.status == EquipmentStatus.MAINTENANCE
+        )
     )
-    maintenance_equipment = maint_eq_res.scalar_one() or 0
+    maintenance_equipment = int(maint_eq_res.scalar_one() or 0)
 
-    # Техника в работе (занятая в активных заказах)
+    # Техника в работе (занятые единицы в активных заказах)
     rented_eq_res = await db.execute(
-        select(func.count(func.distinct(OrderItem.equipment_id)))
+        select(func.coalesce(func.sum(OrderItem.quantity), 0))
         .join(Order, OrderItem.order_id == Order.id)
         .where(Order.status.in_([OrderStatus.APPROVED, OrderStatus.IN_PROGRESS]))
     )
-    rented_equipment = rented_eq_res.scalar_one() or 0
+    rented_equipment = int(rented_eq_res.scalar_one() or 0)
 
     utilization_rate = round((rented_equipment / total_equipment * 100), 1) if total_equipment > 0 else 0.0
 
@@ -123,8 +130,8 @@ async def get_dashboard_stats(
 
 @router.patch("/equipment/{equipment_id}/maintenance", response_model=EquipmentResponse, summary="Управление сервисом и ТО техники (отправка в ремонт / ввод в строй)")
 async def update_equipment_maintenance(
-    equipment_id: int,
-    maint_in: EquipmentMaintenanceUpdate,
+    equipment_id: int = Path(..., ge=1, le=2_147_483_647, description="ID техники"),
+    maint_in: EquipmentMaintenanceUpdate = Body(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff)
 ):
@@ -134,10 +141,13 @@ async def update_equipment_maintenance(
     При статусе MAINTENANCE система автоматически блокирует новое бронирование данной техники.
     Доступно сотрудникам (ADMIN, MANAGER).
     """
-    query = (
+    # Блокируем строку техники: смена статуса не должна гоняться
+    # с созданием/одобрением заказов и стартом аренды.
+    query = use_row_lock(
+        db,
         select(Equipment)
         .options(selectinload(Equipment.category))
-        .where(Equipment.id == equipment_id)
+        .where(Equipment.id == equipment_id),
     )
     result = await db.execute(query)
     equipment = result.scalar_one_or_none()
@@ -153,6 +163,27 @@ async def update_equipment_maintenance(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Невозможно перевести архивную технику на обслуживание без предварительного восстановления"
         )
+
+    # Нельзя убрать машину с линии, если по ней уже есть подтверждённые
+    # или активные заказы: клиент останется с бронью на несуществующую технику.
+    if maint_in.status == EquipmentStatus.MAINTENANCE:
+        active_orders = await db.scalar(
+            select(func.count())
+            .select_from(OrderItem)
+            .join(Order, OrderItem.order_id == Order.id)
+            .where(
+                OrderItem.equipment_id == equipment_id,
+                Order.status.in_([OrderStatus.APPROVED, OrderStatus.IN_PROGRESS]),
+            )
+        )
+        if active_orders:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Нельзя отправить технику на ТО: по ней есть активные заказы "
+                    f"({active_orders}). Сначала завершите или отмените их."
+                ),
+            )
 
     equipment.status = maint_in.status
 

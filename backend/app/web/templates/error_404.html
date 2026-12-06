@@ -1,0 +1,52 @@
+{% extends "base_v2.html" %}
+
+{% block title %}Страница не найдена — СпецТехАренда{% endblock %}
+{% block meta_description %}Запрошенная страница не найдена. Вернитесь в каталог спецтехники.{% endblock %}
+
+{% block styles %}
+<style>
+    .error-page {
+        max-width: 640px;
+        margin: 64px auto 96px;
+        text-align: center;
+    }
+    .error-code {
+        margin: 0;
+        font-size: 13px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #7a7a7a;
+    }
+    .error-page h1 {
+        margin: 12px 0 16px;
+        font-size: clamp(28px, 4vw, 44px);
+        line-height: 1.15;
+    }
+    .error-page p {
+        margin: 0 auto 28px;
+        max-width: 480px;
+        color: #555;
+        line-height: 1.6;
+    }
+    .error-actions {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+    <section class="error-page">
+        <p class="error-code">404</p>
+        <h1>{{ error_title or 'Страница не найдена' }}</h1>
+        <p>{{ error_message or 'Такой страницы нет или она была перемещена.' }}</p>
+        <div class="error-actions">
+            <a class="btn btn-yellow" href="{{ back_url or '/catalog' }}">{{ back_label or 'В каталог' }}</a>
+            <a class="btn btn-outline" href="/">На главную</a>
+        </div>
+    </section>
+</div>
+{% endblock %}

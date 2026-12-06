@@ -1,0 +1,167 @@
+{% extends "base_v2.html" %}
+
+{% block title %}СпецТехАренда — аренда спецтехники в Минске и области{% endblock %}
+
+{% block content %}
+<section class="hero" aria-labelledby="hero-title">
+    <div class="container hero-grid">
+        <div class="hero-copy">
+            <h1 id="hero-title">Аренда спецтехники с оператором</h1>
+            <p class="hero-lead">Экскаваторы, автокраны, погрузчики, автовышки и манипуляторы. Подача по Минску и области, документы для юрлиц.</p>
+            <div class="hero-actions">
+                <a class="btn btn-yellow" href="/catalog">Смотреть каталог</a>
+                <a class="btn btn-outline" href="#how">Как арендовать</a>
+            </div>
+        </div>
+
+        {% if featured %}
+        <aside class="featured" aria-labelledby="featured-title">
+            <a class="featured-media" href="/equipment/{{ featured.id }}" aria-label="{{ featured.name }} — подробнее">
+                <img src="{{ featured|equipment_image }}" alt="{{ featured.name }}" width="1200" height="800" fetchpriority="high" onerror="this.src='/static/uploads/equipment/cat320.jpg'">
+            </a>
+            <div class="featured-body">
+                <h2 id="featured-title"><a href="/equipment/{{ featured.id }}">{{ featured.name }}</a></h2>
+                <p class="featured-specs">{{ featured|spec_summary }}</p>
+                <div class="featured-foot">
+                    <div class="price"><strong>{{ featured.price_per_shift|price }}</strong><span>BYN / смена</span></div>
+                    <a class="arrow-link" href="/catalog?selected={{ featured.id }}">Выбрать даты →</a>
+                </div>
+            </div>
+        </aside>
+        {% endif %}
+    </div>
+</section>
+
+<section id="popular" class="section" aria-labelledby="popular-title">
+    <div class="container">
+        <div class="section-head">
+            <h2 id="popular-title">Часто заказывают</h2>
+            <a class="arrow-link" href="/catalog">Весь каталог →</a>
+        </div>
+
+        {% if popular %}
+        <div class="equipment-grid">
+            {% for eq in popular %}
+            <article class="eq-card">
+                <a class="eq-media" href="/equipment/{{ eq.id }}" aria-label="{{ eq.name }} — подробнее">
+                    <img src="{{ eq|equipment_image }}" alt="{{ eq.name }}" width="800" height="533" loading="lazy" decoding="async" onerror="this.src='/static/uploads/equipment/cat320.jpg'">
+                </a>
+                <div class="eq-body">
+                    <div class="eq-meta">
+                        <span>{{ eq.category.name if eq.category else 'Спецтехника' }}</span>
+                    </div>
+                    <h3><a href="/equipment/{{ eq.id }}">{{ eq.name }}</a></h3>
+                    <p class="eq-specs">{{ eq|spec_summary }}</p>
+                    <div class="eq-foot">
+                        <div class="price"><strong>{{ eq.price_per_shift|price }}</strong><span>BYN / смена</span></div>
+                        <a class="btn btn-outline btn-sm" href="/catalog?selected={{ eq.id }}">Выбрать даты</a>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <h2>Каталог пополняется</h2>
+            <p>Сейчас нет опубликованных машин. Свяжитесь с диспетчером — подберём технику под задачу.</p>
+            <a class="btn btn-dark" href="tel:+375173887799">Позвонить диспетчеру</a>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<section id="catalog" class="section" aria-labelledby="catalog-title">
+    <div class="container">
+        <div class="section-head">
+            <h2 id="catalog-title">Пять категорий техники</h2>
+            <a class="arrow-link" href="/catalog">Смотреть весь каталог →</a>
+        </div>
+
+        <div class="cat-list">
+            {% for category in categories %}
+            <a class="cat-row" href="/catalog?cat={{ category.slug }}">
+                <span class="cat-num">{{ "%02d"|format(loop.index) }}</span>
+                <span class="cat-name">{{ category.name }}</span>
+                <span class="cat-desc">{{ category.description or '' }}</span>
+                {% set count = category_counts.get(category.id, 0) %}
+                <span class="cat-count">{{ count }} {{ 'модель' if count == 1 else ('модели' if 2 <= count <= 4 else 'моделей') }}</span>
+                <span class="cat-arrow" aria-hidden="true">→</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section id="how" class="section" aria-labelledby="how-title">
+    <div class="container">
+        <div class="section-head">
+            <h2 id="how-title">Как арендовать</h2>
+            <p class="section-note">Работаем по договору. Для юрлиц — счёт с НДС 20% и закрывающие документы.</p>
+        </div>
+
+        <div class="steps">
+            <div class="step">
+                <span class="step-num">01</span>
+                <h3>Выберите машину</h3>
+                <p>Откройте карточку, укажите даты и объект. Проверим занятость.</p>
+            </div>
+            <div class="step">
+                <span class="step-num">02</span>
+                <h3>Подтвердите заказ</h3>
+                <p>Согласуем смену, оператора и доставку. Подготовим документы.</p>
+            </div>
+            <div class="step">
+                <span class="step-num">03</span>
+                <h3>Получите на объекте</h3>
+                <p>Привезём технику, подпишем акт и передадим контакты машиниста.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section id="about" class="section" aria-labelledby="about-title">
+    <div class="container about-grid">
+        <div class="about">
+            <h2 id="about-title">Собственный парк, а не посредники</h2>
+            <p class="about-lead">Машины, операторы и доставка — в одном договоре. Работаем с юрлицами и физлицами по Минску и области.</p>
+        </div>
+
+        <div class="facts">
+            <div class="fact">
+                <span class="fact-num">01</span>
+                <div>
+                    <h3>Документы для юрлиц</h3>
+                    <p>Договор аренды, счёт с НДС 20%, акты приёма-передачи.</p>
+                </div>
+            </div>
+            <div class="fact">
+                <span class="fact-num">02</span>
+                <div>
+                    <h3>Операторы и допуски</h3>
+                    <p>Машинисты с удостоверениями. Для аренды без оператора проверим документы.</p>
+                </div>
+            </div>
+            <div class="fact">
+                <span class="fact-num">03</span>
+                <div>
+                    <h3>Подача на объект</h3>
+                    <p>Доставка по Минску и Минской области. База — Колядичи / Шабаны.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="cta" aria-labelledby="cta-title">
+    <div class="container cta-grid">
+        <div>
+            <h2 id="cta-title">Не уверены, какая машина нужна?</h2>
+            <p>Диспетчер уточнит задачу, проверит занятость и посчитает стоимость смены.</p>
+        </div>
+        <div class="cta-actions">
+            <a class="phone-big" href="tel:+375173887799">+375 (17) 388-77-99</a>
+            <a class="btn btn-yellow" href="/catalog">Оставить заявку</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

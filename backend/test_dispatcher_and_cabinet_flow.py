@@ -6,8 +6,8 @@ from datetime import date, datetime, timedelta
 import io
 import os
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+from tests.pg_test_env import make_test_engine
 
 from app.db.base import Base
 from app.models.user import User, UserRole, CustomerType
@@ -19,19 +19,14 @@ from app.core.security import get_password_hash
 from app.api.deps import get_db
 from app.main import app
 
-# Создаем изолированную базу данных SQLite в памяти с StaticPool
-TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
-test_engine = create_async_engine(
-    TEST_DB_URL,
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-    echo=False
-)
+# Создаем изолированную базу данных PostgreSQL для этого сьюта
+test_engine, _ = make_test_engine("dispatcher_cabinet_flow")
 TestSessionLocal = async_sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
 
 
 async def init_test_db():
     async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
     async with TestSessionLocal() as session:
@@ -167,23 +162,27 @@ def main():
     assert "Гусеничный экскаватор CAT 320 GC" in cat_page.text
     print_success("Витрина каталога (GET /) успешно отрендерена: карточки техники и фильтры на месте")
 
-    # 2. Личный кабинет
-    cab_page = client.get("/cabinet")
+    # 2. Личный кабинет (серверная авторизация)
+    unauth_cab = client.get("/cabinet", follow_redirects=False)
+    assert unauth_cab.status_code == 303, f"Неавторизованный запрос /cabinet должен возвращать 303, получено: {unauth_cab.status_code}"
+    cab_page = client.get("/cabinet", cookies={"access_token": client1_token})
     assert cab_page.status_code == 200
     assert "Личный кабинет" in cab_page.text
-    print_success("Личный кабинет (GET /cabinet) успешно отрендерен")
+    print_success("Личный кабинет (GET /cabinet) успешно защищен и отрендерен")
 
-    # 3. Диспетчерская (Yandex Fleet стиль)
-    adm_page = client.get("/admin")
+    # 3. Диспетчерская (серверная авторизация персонала)
+    unauth_adm = client.get("/admin", follow_redirects=False)
+    assert unauth_adm.status_code == 303, f"Неавторизованный запрос /admin должен возвращать 303, получено: {unauth_adm.status_code}"
+    adm_page = client.get("/admin", cookies={"access_token": manager_token})
     assert adm_page.status_code == 200
-    assert "Панель управления парком спецтехники" in adm_page.text
-    assert "Загрузка парка" in adm_page.text
-    print_success("Диспетчерская панель Fleet (GET /admin) успешно отрендерена")
+    assert "Панель управления парком" in adm_page.text
+    assert "<span>Загрузка парка</span>" in adm_page.text
+    print_success("Диспетчерская панель (GET /admin) успешно защищена и отрендерена")
 
     # 4. Страница логина с демо-переключателем
     login_page = client.get("/login")
     assert login_page.status_code == 200
-    assert "Быстрый вход" in login_page.text
+    assert "Демонстрационные роли" in login_page.text
     print_success("Страница входа (GET /login) с быстрыми демо-кнопками отрендерена")
 
     # 5. Системный эндпоинт статуса API
@@ -195,7 +194,7 @@ def main():
     # -------------------------------------------------------------------------
     # ШАГ 3: Тестирование KPI-метрик парка диспетчера (GET /admin/dashboard-stats)
     # -------------------------------------------------------------------------
-    print_step(3, "Проверка KPI-метрик диспетчера (Yandex Fleet аналитика)")
+    print_step(3, "Проверка KPI-метрик диспетчера (Fleet аналитика парка)")
     
     # Обычный клиент не имеет доступа к аналитике парка
     cust_kpi_res = client.get("/api/v1/admin/dashboard-stats", headers=client1_headers)
